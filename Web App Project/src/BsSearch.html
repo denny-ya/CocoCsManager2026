@@ -1,10 +1,37 @@
-<!-- BS 및 리워크 검색 화면 -->
+<!-- BS 및 리워크 중분류 선택 화면 -->
+<div id="bsMenuView" class="bs-menu-page" style="display: none;">
+  <header class="bs-menu-appbar">
+    <button type="button" class="bs-menu-back-btn" onclick="showMainView()" aria-label="뒤로가기">
+      <span class="material-icons">arrow_back</span>
+    </button>
+    <div>
+      <h2 class="bs-menu-title">BS 및 리워크</h2>
+    </div>
+  </header>
+
+  <main class="bs-menu-content">
+    <section class="bs-menu-intro">
+      <span class="bs-menu-intro-icon material-icons">fact_check</span>
+      <div>
+        <p class="bs-menu-intro-label">점검 메뉴</p>
+        <h3>진행할 점검 항목을 선택해주세요</h3>
+        <p>부여된 권한에 따라 이용 가능한 연도별 점검 메뉴가 표시됩니다.</p>
+      </div>
+    </section>
+
+    <section id="bsMenuList" class="bs-menu-list" aria-label="BS 및 리워크 하위 메뉴">
+      <!-- JavaScript에서 권한별 동적 생성 -->
+    </section>
+  </main>
+</div>
+
+<!-- 2026 BS 및 리워크 검색 화면 -->
 <div id="bsSearchView" style="display: none;">
   <div class="header-with-back">
     <button class="icon-btn" onclick="showMainView()">
       <span class="material-icons">arrow_back</span>
     </button>
-    <h2 class="view-title">BS 및 리워크 검색</h2>
+    <h2 class="view-title">2026 BS 및 리워크</h2>
   </div>
 
   <!-- 탭 바 -->
@@ -63,6 +90,129 @@
   </div>
 </div>
 
+<!-- 2027 배터리 선제점검 · 코코 안심케어 검색 화면 -->
+<div id="bs2027SearchView" style="display: none;">
+  <div class="header-with-back">
+    <button class="icon-btn" onclick="showMainView()">
+      <span class="material-icons">arrow_back</span>
+    </button>
+    <h2 class="view-title view-title--compact">2027 배터리 선제점검 · 코코 안심케어</h2>
+  </div>
+
+  <!-- 탭 바 -->
+  <div class="tabs">
+    <div class="tab-item active" id="tab2027Vin" onclick="switchBs2027Tab('vin')">차대번호 검색</div>
+    <div class="tab-item" id="tab2027Master" onclick="switchBs2027Tab('master')">마스터 통계</div>
+    <div class="tab-item" id="tab2027Checklist" onclick="switchBs2027Tab('checklist')">체크리스트</div>
+  </div>
+
+  <!-- 탭1: 차대번호 검색 섹션 -->
+  <div id="bs2027VinSection" class="bs-section">
+    <div class="search-box">
+      <div class="part-chips" id="bs2027VinPartChips">
+        <!-- JavaScript에서 권한별 권역 칩 동적 생성 -->
+      </div>
+      <div class="search-input-group">
+        <input type="text" id="bs2027VinInput" placeholder="차대번호 입력 (예: HYM322...)">
+        <button class="barcode-btn" onclick="triggerBs2027Camera()" title="바코드 촬영">
+          <span class="material-icons">photo_camera</span>
+        </button>
+        <input type="file" id="bs2027DirectBarcodeCamera" accept="image/*" capture="environment" style="display:none"
+          onchange="handleBs2027BarcodeFile(this)">
+        <button class="search-btn" onclick="handleBs2027Search()">
+          <span class="material-icons">search</span>
+        </button>
+      </div>
+    </div>
+
+    <div id="bs2027VinResults" class="results-container">
+      <div class="empty-state">
+        <span class="material-icons">manage_search</span>
+        <p>차대번호를 입력하고 검색해주세요</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- 탭2: 마스터 통계 섹션 -->
+  <div id="bs2027MasterSection" class="bs-section" style="display: none;">
+    <div class="search-box">
+      <div class="part-chips" id="bs2027MasterPartChips">
+        <!-- JavaScript에서 권한별 권역 칩 동적 생성 -->
+      </div>
+      <div class="search-input-group">
+        <input type="text" id="bs2027MasterInput" placeholder="마스터 이름 입력 (예: 홍길동)">
+        <button class="search-btn" onclick="handleBs2027MasterStatsSearch()">
+          <span class="material-icons">bar_chart</span>
+        </button>
+      </div>
+    </div>
+
+    <div id="bs2027MasterResults" class="results-container">
+      <div class="empty-state">
+        <span class="material-icons">analytics</span>
+        <p>마스터 이름을 입력하고 통계를 조회하세요</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- 탭3: 체크리스트 조회 및 PDF 일괄 다운로드 (코코 안심케어 / 배터리 선제점검) -->
+  <div id="bs2027ChecklistSection" class="bs-section" style="display: none;">
+    <div class="search-box">
+      <div class="care-type-switcher" role="tablist" aria-label="체크리스트 구분">
+        <button type="button" id="checklistTypeCareBtn" class="care-type-btn is-active" onclick="switchBs2027ChecklistType('care')">코코 안심케어</button>
+        <button type="button" id="checklistTypeBatteryBtn" class="care-type-btn" onclick="switchBs2027ChecklistType('battery')">배터리 선제점검</button>
+      </div>
+
+      <div class="part-chips" id="bs2027ChecklistPartChips">
+        <!-- JavaScript에서 권한별 권역 칩 동적 생성 -->
+      </div>
+
+      <div class="care-list-date-row">
+        <input type="date" id="care2027ListDateFrom" class="care-list-input" aria-label="조회 시작일">
+        <span class="care-list-date-sep">~</span>
+        <input type="date" id="care2027ListDateTo" class="care-list-input" aria-label="조회 종료일">
+      </div>
+
+      <div class="search-input-group" style="margin-top:8px;">
+        <select id="care2027ListGrade" class="care-list-grade-select" aria-label="등급 필터">
+          <option value="ALL">전체 등급</option>
+          <option value="A">A등급</option>
+          <option value="B">B등급</option>
+          <option value="C">C등급</option>
+        </select>
+        <select id="battery2027ListResult" class="care-list-grade-select" style="display: none;" aria-label="처리내용 필터">
+          <option value="ALL">전체 처리</option>
+          <option value="정상">정상</option>
+          <option value="배터리 교체">배터리 교체</option>
+          <option value="충전기 교체">충전기 교체</option>
+        </select>
+        <input type="text" id="care2027ListKeyword" placeholder="차대번호 / 영업점 / 점검자">
+        <button type="button" class="search-btn" onclick="loadCare2027ChecklistHistory()">
+          <span class="material-icons">search</span>
+        </button>
+      </div>
+    </div>
+
+    <div id="care2027BatchBar" class="care-batch-bar" style="display: none;">
+      <label class="care-batch-check-all">
+        <input type="checkbox" id="care2027SelectAll" onchange="toggleAllCare2027Checklist(this.checked)">
+        <span>전체선택 <small>(최대 20건)</small></span>
+      </label>
+      <button type="button" id="care2027BatchPdfBtn" class="care-batch-pdf-btn" onclick="downloadCare2027BatchPdf()" disabled>
+        <span class="material-icons">picture_as_pdf</span>
+        <span id="care2027BatchPdfBtnLabel">선택 PDF 다운로드 (0건)</span>
+      </button>
+    </div>
+
+    <div id="bs2027ChecklistResults" class="results-container">
+      <div class="empty-state">
+        <span class="material-icons">description</span>
+        <p>조회 버튼을 눌러 저장된 체크리스트를 확인하세요</p>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- 점검 완료 처리 모달 -->
 <div id="completeModal" class="modal-overlay" style="display: none;">
   <div class="modal-card">
@@ -88,6 +238,161 @@
     <div class="modal-buttons">
       <button class="modal-btn cancel-btn" onclick="closeCompleteModal()">취소</button>
       <button class="modal-btn confirm-btn" onclick="executeComplete()">완료 처리</button>
+    </div>
+  </div>
+</div>
+
+<!-- 2027 배터리 선제점검 체크리스트 완료 처리 모달 -->
+<div id="battery2027CompleteModal" class="care-modal-overlay" style="display: none;">
+  <div class="care-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="battery2027ModalTitle">
+    <div class="care-modal-header care-modal-header--battery">
+      <div>
+        <h3 id="battery2027ModalTitle" class="care-modal-title">배터리 선제점검 체크리스트</h3>
+        <p id="battery2027ModalVinDisplay" class="care-modal-vin"></p>
+      </div>
+      <button type="button" class="care-modal-close-btn" onclick="closeBs2027BatteryCompleteModal()" aria-label="닫기">
+        <span class="material-icons">close</span>
+      </button>
+    </div>
+
+    <div class="care-summary-bar">
+      <div class="care-summary-stat">
+        <span>이상 항목</span>
+        <strong id="battery2027AbnormalCount">0건</strong>
+      </div>
+      <div class="care-summary-stat">
+        <span>셀편차</span>
+        <strong id="battery2027SummaryCellDiff">-</strong>
+      </div>
+      <div class="care-summary-stat">
+        <span>처리내용</span>
+        <span id="battery2027SummaryResult" class="battery-result-pill battery-result-pill--normal">정상</span>
+      </div>
+    </div>
+
+    <div id="battery2027ModalBody" class="care-modal-body">
+      <p class="care-guide-tip">기본 선택은 <b>무(정상)</b>입니다. 이상이 확인된 항목만 <b>유</b>로 체크해주세요.</p>
+
+      <div id="battery2027ChecklistContainer" class="care-checklist-container"></div>
+
+      <section class="care-section-box">
+        <h4 class="care-section-heading">
+          <span class="material-icons">bolt</span> 배터리 셀 전압 측정 <span class="care-required-tag">필수</span>
+        </h4>
+        <div class="care-cell-grid">
+          <label class="care-cell-field">
+            <span>셀 (최저값)</span>
+            <input type="number" id="battery2027CellMin" inputmode="decimal" step="any" placeholder="예: 3.55" oninput="handleBattery2027CellInput()">
+          </label>
+          <label class="care-cell-field">
+            <span>셀 (최대값)</span>
+            <input type="number" id="battery2027CellMax" inputmode="decimal" step="any" placeholder="예: 3.62" oninput="handleBattery2027CellInput()">
+          </label>
+        </div>
+        <div class="care-cell-diff-row">
+          <span>셀편차 (최대값 - 최저값)</span>
+          <strong id="battery2027CellDiffText">값을 입력해주세요</strong>
+        </div>
+        <p id="battery2027CellAutoNote" class="care-cell-auto-note" style="display: none;"></p>
+      </section>
+
+      <section class="care-section-box">
+        <h4 class="care-section-heading">
+          <span class="material-icons">build</span> 교체 처리 선택 <span class="care-optional-tag">미선택 시 정상</span>
+        </h4>
+        <div class="battery-replace-grid">
+          <label class="battery-replace-option">
+            <input type="checkbox" id="checkBattery2027Battery" value="배터리 교체" onchange="updateBattery2027LiveSummary()">
+            <span>배터리 교체</span>
+          </label>
+          <label class="battery-replace-option">
+            <input type="checkbox" id="checkBattery2027Charger" value="충전기 교체" onchange="updateBattery2027LiveSummary()">
+            <span>충전기 교체</span>
+          </label>
+        </div>
+        <p class="battery-replace-hint">둘 중 하나도 선택하지 않으면 <b>정상</b>으로 자동 기록됩니다.</p>
+      </section>
+
+      <section class="care-section-box">
+        <h4 class="care-section-heading">
+          <span class="material-icons">edit_note</span> 점검자 의견 <span class="care-optional-tag">선택</span>
+        </h4>
+        <textarea id="battery2027OpinionInput" class="care-opinion-textarea" rows="3" placeholder="특이사항이나 점검자 의견을 입력하세요. (저장 시 시트 비고란에 [배터리]로 구분 기록됩니다)"></textarea>
+      </section>
+    </div>
+
+    <div class="care-modal-footer">
+      <button type="button" class="modal-btn cancel-btn" onclick="closeBs2027BatteryCompleteModal()">취소</button>
+      <button type="button" id="battery2027SubmitBtn" class="modal-btn confirm-btn confirm-btn--battery" onclick="executeBs2027BatteryComplete()">완료 처리 (정상)</button>
+    </div>
+  </div>
+</div>
+
+<!-- 2027 코코 안심케어 체크리스트 완료 처리 모달 -->
+<div id="care2027CompleteModal" class="care-modal-overlay" style="display: none;">
+  <div class="care-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="care2027ModalTitle">
+    <div class="care-modal-header">
+      <div>
+        <h3 id="care2027ModalTitle" class="care-modal-title">코코 안심케어 체크리스트</h3>
+        <p id="care2027ModalVinDisplay" class="care-modal-vin"></p>
+      </div>
+      <button type="button" class="care-modal-close-btn" onclick="closeBs2027CareCompleteModal()" aria-label="닫기">
+        <span class="material-icons">close</span>
+      </button>
+    </div>
+
+    <div class="care-summary-bar">
+      <div class="care-summary-stat">
+        <span>이상 부품</span>
+        <strong id="care2027AbnormalCount">0건</strong>
+      </div>
+      <div class="care-summary-stat">
+        <span>셀편차</span>
+        <strong id="care2027SummaryCellDiff">-</strong>
+      </div>
+      <div class="care-summary-stat care-summary-stat--grade">
+        <span>최종 등급</span>
+        <span id="care2027SummaryGrade" class="care-grade-pill care-grade-pill--A">A</span>
+      </div>
+    </div>
+
+    <div id="care2027ModalBody" class="care-modal-body">
+      <p class="care-guide-tip">기본 선택은 <b>무(정상)</b>입니다. 이상이 확인된 항목만 <b>유</b>로 체크해주세요.</p>
+
+      <div id="care2027ChecklistContainer" class="care-checklist-container"></div>
+
+      <section class="care-section-box">
+        <h4 class="care-section-heading">
+          <span class="material-icons">bolt</span> 배터리 셀 전압 측정 <span class="care-required-tag">필수</span>
+        </h4>
+        <div class="care-cell-grid">
+          <label class="care-cell-field">
+            <span>셀 (최저값)</span>
+            <input type="number" id="care2027CellMin" inputmode="decimal" step="any" placeholder="예: 3.55" oninput="handleCare2027CellInput()">
+          </label>
+          <label class="care-cell-field">
+            <span>셀 (최대값)</span>
+            <input type="number" id="care2027CellMax" inputmode="decimal" step="any" placeholder="예: 3.62" oninput="handleCare2027CellInput()">
+          </label>
+        </div>
+        <div class="care-cell-diff-row">
+          <span>셀편차 (최대값 - 최저값)</span>
+          <strong id="care2027CellDiffText">값을 입력해주세요</strong>
+        </div>
+        <p id="care2027CellAutoNote" class="care-cell-auto-note" style="display: none;"></p>
+      </section>
+
+      <section class="care-section-box">
+        <h4 class="care-section-heading">
+          <span class="material-icons">edit_note</span> 점검자 의견 <span class="care-optional-tag">선택</span>
+        </h4>
+        <textarea id="care2027OpinionInput" class="care-opinion-textarea" rows="3" placeholder="특이사항이나 점검자 의견을 입력하세요. (저장 시 시트 비고란에 [안심케어]로 구분 기록됩니다)"></textarea>
+      </section>
+    </div>
+
+    <div class="care-modal-footer">
+      <button type="button" class="modal-btn cancel-btn" onclick="closeBs2027CareCompleteModal()">취소</button>
+      <button type="button" id="care2027SubmitBtn" class="modal-btn confirm-btn" onclick="executeBs2027CareComplete()">완료 처리 (등급 A)</button>
     </div>
   </div>
 </div>

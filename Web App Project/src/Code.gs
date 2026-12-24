@@ -38,9 +38,10 @@ function checkLogin(employeeId, password) {
         const userName = data[i][2] || '사용자'; // C열: 이름
         const userPhone = String(data[i][3] || '').trim(); // D열: 연락처
         
-        // E~R열: 모든 메뉴 권한 정보 (D열 연락처 추가로 +1 이동)
+        // E~V열: 모든 메뉴 권한 정보 (D열 연락처 추가로 +1 이동, S~V열 2027 권역 권한 추가)
         const fullPermissions = {
-          bs: [data[i][4], data[i][5], data[i][6], data[i][7]], // E~H (서비스1~4)
+          bs: [data[i][4], data[i][5], data[i][6], data[i][7]], // E~H (2026: 서비스1~4)
+          bs2027: [data[i][18], data[i][19], data[i][20], data[i][21]], // S~V (2027: 수도권1, 수도권2, 영남, 서남)
           address: data[i][8], // I
           parts: data[i][9],   // J
           delivery: [data[i][10], data[i][11], data[i][12]], // K~M
@@ -53,6 +54,10 @@ function checkLogin(employeeId, password) {
           installInfo: data[i][17] // R: 부품 장착 정보
         };
         
+        const cachedBsMenuStatuses = (hasBsPermission_(fullPermissions) || hasBs2027Permission_(fullPermissions))
+          ? getCachedBsMenuStatuses_()
+          : null;
+
         return { 
           success: true, 
           message: '로그인 성공', 
@@ -60,6 +65,7 @@ function checkLogin(employeeId, password) {
           userPhone: userPhone,
           userName: userName, 
           permissions: fullPermissions,
+          bsMenuStatuses: cachedBsMenuStatuses,
           sessionToken: createSessionToken_(String(data[i][0] || '').trim(), userName, userPhone, fullPermissions)
         };
       }
@@ -124,6 +130,87 @@ const AS_DAILY_STATS_CACHE_SECONDS = 60 * 5;
 const AS_DAILY_DETAIL_CACHE_SECONDS = 60 * 5;
 const AS_DAILY_CACHE_MAX_BYTES = 90 * 1024;
 const BS_SERVICE_SHEETS = ['서비스1', '서비스2', '서비스3', '서비스4'];
+const BS_2027_REGION_SHEETS = ['수도권1', '수도권2', '영남', '서남'];
+const BS_2027_BARCODE_SHEET_NAME = '차대정보';
+const BS_2027_CARE_HISTORY_SHEET_NAME = '안심케어_체크리스트';
+const BS_2027_CARE_TEMPLATE_SHEET_NAME = '체크리스트(코코 안심케어)';
+const BS_2027_BATTERY_HISTORY_SHEET_NAME = '배터리_체크리스트';
+const BS_2027_BATTERY_TEMPLATE_SHEET_NAME = '체크리스트(배터리 선제점검)';
+const BS_2027_CARE_PDF_MAX_BATCH = 20;
+const BS_2027_CARE_TEMPLATE_DEFAULT_HEADER_ROW = 5; // A5='점검일자' 기준 (상단 여백 행 변동 시 자동 감지)
+const BS_2027_CARE_MARK = 'O';
+const BS_2027_DATA_START_ROW = 5;
+const BS_2027_STATS_CACHE_PREFIX = 'bs2027Stats:region:v2:';
+const BS_MENU_STATUSES_CACHE_KEY = 'bsMenuStatuses:overall:v1';
+const BS_MENU_STATUSES_CACHE_SECONDS = 60 * 30; // 30분 캐시 (완료 처리 시 즉시 무효화)
+const BS_2027_BATTERY_PROCESS_OPTIONS = ['정상', '배터리 교체', '충전기 교체'];
+const BATTERY_2027_REPLACE_OPTIONS = ['배터리 교체', '충전기 교체'];
+const BATTERY_2027_CHECKLIST_ITEMS = [
+  { id: 'b01', part: '에러코드', label: 'BM50 (OVER VOLTAGE) 발생 유무' },
+  { id: 'b02', part: '에러코드', label: 'BM51 (UNDER VOLTAGE) 발생 유무' },
+  { id: 'b03', part: '에러코드', label: 'CH11 (NO LOAD CHARGE) 발생 유무' },
+  { id: 'b04', part: '셀편차 및 충전점검', label: '일일 소모량 및 셀 편차/충전불량 유무 확인' },
+  { id: 'b05', part: '소모빠름 점검', label: '사용자의 용량 변경 요청 시, 모니터링(3일) 진행' }
+];
+const CARE_2027_CHECKLIST_ITEMS = [
+  { id: 'c01', category: '구동 및 조향', part: 'FRAME-TRANSAXLE A', grade: 'C', label: '파손 또는 균열 유무' },
+  { id: 'c02', category: '구동 및 조향', part: 'FRAME-TRANSAXLE A', grade: 'C', label: 'MTG 변형 및 균열 유무 (STABILIZER LINK A 연결 부)' },
+  { id: 'c03', category: '구동 및 조향', part: 'CONTROL ARM A (FRONT/REAR)', grade: 'A', label: '변형 또는 파손 유무' },
+  { id: 'c04', category: '구동 및 조향', part: 'MOTOR ASSY', grade: 'C', label: '진동을 동반한 소음 발생 유무' },
+  { id: 'c05', category: '구동 및 조향', part: 'DRIVESHAFT ASSY', grade: 'B', label: '샤프트 누유 및 부츠 찢어짐 유무' },
+  { id: 'c06', category: '구동 및 조향', part: 'DRIVESHAFT ASSY', grade: 'B', label: '파손/이탈 유무' },
+  { id: 'c07', category: '구동 및 조향', part: 'STABILIZER LINK A', grade: 'B', label: 'MTG/너클 연결부 19mm 풀림/유격 확인' },
+  { id: 'c08', category: '구동 및 조향', part: 'STABILIZER LINK A', grade: 'B', label: '간격 조정부 16mm 풀림 유무' },
+  { id: 'c09', category: '구동 및 조향', part: 'BALL JOINT A-LOWER', grade: 'B', label: '고무패킹 찢어짐/볼유격/조향무거움 유무' },
+  { id: 'c10', category: '구동 및 조향', part: 'BALL JOINT A-LOWER', grade: 'B', label: '고정볼트 마모 및 너트 풀림 확인' },
+  { id: 'c11', category: '구동 및 조향', part: 'KNUCKLE ASSY (FRONT/REAR)', grade: 'B', label: '프레임 체결부의 유격 확인' },
+  { id: 'c12', category: '구동 및 조향', part: 'KNUCKLE ASSY (FRONT/REAR)', grade: 'B', label: '베어링 파손 또는 소음 유무' },
+  { id: 'c13', category: '구동 및 조향', part: '14 WHEEL&TIRE A', grade: 'A', label: '타이어 마모 또는 변형 유무' },
+  { id: 'c14', category: '구동 및 조향', part: '14 WHEEL&TIRE A', grade: 'A', label: '바퀴 정렬 상태 확인(토-인/아웃, 캠버각)' },
+  { id: 'c15', category: '제동부', part: 'BRAKE LEVER ASSY', grade: 'A', label: '개선품(형상 변경) 적용으로 점검대상 전량 교체' },
+  { id: 'c16', category: '제동부', part: 'ELECTROMAGNETIC BRAKE ASSY', grade: 'B', label: '타는 냄새 또는 융착 유무' },
+  { id: 'c17', category: '제동부', part: 'ELECTROMAGNETIC BRAKE ASSY', grade: 'B', label: '카트를 밀었을 때 움직임 유무/에러 유무 확인' },
+  { id: 'c18', category: '제동부', part: 'SENSOR-BRAKE', grade: 'A', label: '정상 작동 유무 (클러스터 확인 - "O"/"X")' },
+  { id: 'c19', category: '제동부', part: 'SWITCH-LIMIT', grade: 'A', label: '정상 작동 유무 (클러스터 확인 - "O"/"X")' },
+  { id: 'c20', category: '전장 및 기타', part: 'ACCELERATOR ASSY', grade: 'A', label: '엑셀 레버 복원력 및 스프링 상태(부식) 점검' },
+  { id: 'c21', category: '전장 및 기타', part: 'SWITCH-EMERGENCY', grade: 'A', label: '정상 작동 유무' },
+  { id: 'c22', category: '전장 및 기타', part: 'SWITCH A-MAIN POWER', grade: 'B', label: '충전소켓 파손 유무' },
+  { id: 'c23', category: '전장 및 기타', part: 'SWITCH A-MAIN POWER', grade: 'B', label: 'LINE-CHARGING 연결 시 이상 유무' },
+  { id: 'c24', category: '배터리', part: '에러코드', grade: 'B', label: 'BM50 (OVER VOLTAGE) 발생 유무' },
+  { id: 'c25', category: '배터리', part: '에러코드', grade: 'B', label: 'BM51 (UNDER VOLTAGE) 발생 유무' },
+  { id: 'c26', category: '배터리', part: '에러코드', grade: 'B', label: 'CH11 (NO LOAD CHARGE) 발생 유무' },
+  { id: 'c27', category: '배터리', part: '셀편차 및 충전점검', grade: 'B', label: '일일 소모량 및 셀 편차/충전불량 유무 확인' },
+  { id: 'c28', category: '배터리', part: '소모빠름 점검', grade: '', label: '사용자의 용량 변경 요청 시, 모니터링(3일) 진행' },
+  { id: 'c29', category: '냉장고', part: '냉장고 도어(4, 5번)', grade: 'A', label: '도어를 닫았을 때의 체결상태 확인' },
+  { id: 'c30', category: '냉장고', part: '냉장 기능 확인', grade: 'C', label: '냉장 불량(과냉/성에 발생/설정 온도 미도달) 유무 확인' }
+];
+const BS_2027_COL = {
+  CART_VERSION: 1,        // A
+  VIN: 2,                 // B
+  BRANCH: 3,              // C
+  SALES_OFFICE: 4,        // D
+  SALES_POINT: 5,         // E
+  DISTRICT: 6,            // F
+  MANUFACTURE_DATE: 8,    // H
+  PRODUCTION_YEAR: 9,     // I
+  CARE_TARGET: 10,        // J
+  BATTERY_TARGET: 11,     // K
+  PART: 12,               // L
+  MASTER: 13,             // M
+  CARE_COMPLETED: 14,     // N
+  CARE_DATE: 15,          // O
+  CARE_GRADE: 16,         // P
+  BATTERY_COMPLETED: 17,  // Q
+  BATTERY_DATE: 18,       // R
+  BATTERY_RESULT: 19,     // S
+  MEMO: 20                // T
+};
+const PART_NAME_MIGRATION_MAP = {
+  '서비스1': '수도권1',
+  '서비스2': '수도권2',
+  '서비스3': '영남',
+  '서비스4': '서남'
+};
 const BS_STATS_CACHE_SECONDS = 60 * 3;
 const BS_STATS_CACHE_PREFIX = 'bsStats:part:v1:';
 const BS_STATS_DATA_START_ROW = 5;
@@ -184,6 +271,23 @@ function getAllowedBsServiceSheets_(permissions) {
   return BS_SERVICE_SHEETS.filter(function(sheetName, index) {
     return isAllowedFlag_(permissions.bs[index]);
   });
+}
+
+function hasBs2027Permission_(permissions) {
+  return getAllowedBs2027RegionSheets_(permissions).length > 0;
+}
+
+function getAllowedBs2027RegionSheets_(permissions) {
+  if (!permissions || !permissions.bs2027 || !Array.isArray(permissions.bs2027)) return [];
+  return BS_2027_REGION_SHEETS.filter(function(sheetName, index) {
+    return isAllowedFlag_(permissions.bs2027[index]);
+  });
+}
+
+function isAuthorizedBs2027RegionRequest_(permissions, region) {
+  const requestedRegion = String(region || '').trim();
+  if (!requestedRegion) return hasBs2027Permission_(permissions);
+  return getAllowedBs2027RegionSheets_(permissions).indexOf(requestedRegion) !== -1;
 }
 
 function isAuthorizedBsPartRequest_(permissions, part) {
@@ -975,6 +1079,1692 @@ function clearBsPerformancePartCache_(sheetName) {
   CacheService.getScriptCache().remove(getBsPerformancePartCacheKey_(sheetName));
 }
 
+function isBsCampaignCompleted_(targetCount, completedCount) {
+  const target = Number(targetCount || 0);
+  const completed = Number(completedCount || 0);
+  return target > 0 && completed >= target;
+}
+
+function getCachedBsMenuStatuses_() {
+  const raw = CacheService.getScriptCache().get(BS_MENU_STATUSES_CACHE_KEY);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw);
+  } catch (e) {
+    return null;
+  }
+}
+
+function putCachedBsMenuStatuses_(statuses) {
+  try {
+    CacheService.getScriptCache().put(
+      BS_MENU_STATUSES_CACHE_KEY,
+      JSON.stringify(statuses),
+      BS_MENU_STATUSES_CACHE_SECONDS
+    );
+  } catch (e) {
+    console.warn('BS 메뉴 상태 통합 캐시 저장 실패: ' + e.toString());
+  }
+}
+
+function clearBsMenuStatusesCache_() {
+  CacheService.getScriptCache().remove(BS_MENU_STATUSES_CACHE_KEY);
+}
+
+function getBs2026OverallStatus_(sharedSs) {
+  let ss = sharedSs || null;
+  let totalTarget = 0;
+  let totalCompleted = 0;
+
+  BS_SERVICE_SHEETS.forEach(function(sheetName) {
+    let stats = getCachedBsPerformancePart_(sheetName);
+    if (!stats) {
+      if (!ss) ss = SpreadsheetApp.openById(BS_SPREADSHEET_ID);
+      stats = buildBsPerformancePartFromSheet_(ss.getSheetByName(sheetName), sheetName);
+      putCachedBsPerformancePart_(sheetName, stats);
+    }
+    totalTarget += Number((stats.bs && stats.bs.target) || 0) + Number((stats.rework && stats.rework.target) || 0);
+    totalCompleted += Number((stats.bs && stats.bs.completed) || 0) + Number((stats.rework && stats.rework.completed) || 0);
+  });
+
+  return isBsCampaignCompleted_(totalTarget, totalCompleted) ? '종료' : '진행중';
+}
+
+/**
+ * BS 중분류 메뉴 상태 조회 (전사 전체 기준 진행률 100% 달성 시 '종료', 그 외 '진행중')
+ * 통합 캐시(30분)를 우선 사용하고, 콜드 캐시에서도 스프레드시트를 1회만 열어 계산합니다.
+ */
+function getBsMenuStatuses(sessionToken) {
+  try {
+    const auth = requireSession_(sessionToken);
+    if (!auth.success) return { success: false, message: auth.message, statuses: {} };
+
+    const canAccess2026 = hasBsPermission_(auth.session.permissions);
+    const canAccess2027 = hasBs2027Permission_(auth.session.permissions);
+    if (!canAccess2026 && !canAccess2027) {
+      return { success: false, message: 'BS 및 리워크 조회 권한이 없습니다.', statuses: {} };
+    }
+
+    let overall = getCachedBsMenuStatuses_();
+    if (!overall) {
+      const ss = SpreadsheetApp.openById(BS_SPREADSHEET_ID);
+      overall = {
+        bs2026: getBs2026OverallStatus_(ss),
+        bs2027: getBs2027OverallStatus_(ss)
+      };
+      putCachedBsMenuStatuses_(overall);
+    }
+
+    const statuses = {
+      bs2026: canAccess2026 ? overall.bs2026 : '진행중',
+      bs2027: canAccess2027 ? overall.bs2027 : '진행중'
+    };
+
+    return { success: true, statuses: statuses };
+  } catch (e) {
+    return { success: false, message: e.toString(), statuses: {} };
+  }
+}
+
+// ==========================================
+// 2027 배터리 선제점검 · 코코 안심케어 서버 로직
+// ==========================================
+
+function isBs2027ExcludedRow_(row) {
+  return String(row[9] || '').trim().indexOf('제외') !== -1; // J열
+}
+
+function isBs2027CareTarget_(row) {
+  return String(row[9] || '').trim() === '대상'; // J열
+}
+
+function isBs2027BatteryTarget_(row) {
+  return String(row[10] || '').trim() === '대상'; // K열
+}
+
+function getAuthorizedBs2027SheetData_(permissions, region) {
+  const allowedSheets = getAllowedBs2027RegionSheets_(permissions);
+  const requestedRegion = String(region || '').trim();
+  const targetSheets = requestedRegion ? [requestedRegion] : allowedSheets;
+  return getBsSheetDataByNames_(targetSheets);
+}
+
+function getBs2027RegionCacheKey_(sheetName) {
+  return BS_2027_STATS_CACHE_PREFIX + String(sheetName || '').trim();
+}
+
+function getCachedBs2027RegionSummary_(sheetName) {
+  const raw = CacheService.getScriptCache().get(getBs2027RegionCacheKey_(sheetName));
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw);
+  } catch (e) {
+    return null;
+  }
+}
+
+function putCachedBs2027RegionSummary_(sheetName, value) {
+  try {
+    CacheService.getScriptCache().put(
+      getBs2027RegionCacheKey_(sheetName),
+      JSON.stringify(value),
+      BS_STATS_CACHE_SECONDS
+    );
+  } catch (e) {
+    console.warn('2027 BS 권역 캐시 저장 실패: ' + e.toString());
+  }
+}
+
+function clearBs2027RegionCache_(sheetName) {
+  CacheService.getScriptCache().remove(getBs2027RegionCacheKey_(sheetName));
+}
+
+function buildBs2027RegionSummaryFromSheet_(sheet) {
+  const summary = {
+    careTarget: 0,
+    careCompleted: 0,
+    batteryTarget: 0,
+    batteryCompleted: 0
+  };
+  if (!sheet) return summary;
+
+  const lastRow = sheet.getLastRow();
+  if (lastRow < BS_2027_DATA_START_ROW) return summary;
+
+  // J~Q: J(안심케어 대상), K(배터리 대상), N(안심케어 완료여부), Q(배터리 완료여부)
+  const startCol = BS_2027_COL.CARE_TARGET;
+  const numCols = BS_2027_COL.BATTERY_COMPLETED - startCol + 1;
+  const rows = sheet.getRange(BS_2027_DATA_START_ROW, startCol, lastRow - BS_2027_DATA_START_ROW + 1, numCols).getDisplayValues();
+  rows.forEach(function(r) {
+    const careFlag = String(r[BS_2027_COL.CARE_TARGET - startCol] || '').trim();          // J
+    if (careFlag.indexOf('제외') !== -1) return;
+
+    const batteryFlag = String(r[BS_2027_COL.BATTERY_TARGET - startCol] || '').trim();    // K
+    const careDone = String(r[BS_2027_COL.CARE_COMPLETED - startCol] || '').trim() !== '';       // N
+    const batteryDone = String(r[BS_2027_COL.BATTERY_COMPLETED - startCol] || '').trim() !== ''; // Q
+
+    if (careFlag === '대상') {
+      summary.careTarget++;
+      if (careDone) summary.careCompleted++;
+    }
+    if (batteryFlag === '대상') {
+      summary.batteryTarget++;
+      if (batteryDone) summary.batteryCompleted++;
+    }
+  });
+
+  return summary;
+}
+
+function getBs2027OverallStatus_(sharedSs) {
+  let ss = sharedSs || null;
+  let totalTarget = 0;
+  let totalCompleted = 0;
+
+  BS_2027_REGION_SHEETS.forEach(function(sheetName) {
+    let summary = getCachedBs2027RegionSummary_(sheetName);
+    if (!summary) {
+      if (!ss) ss = SpreadsheetApp.openById(BS_SPREADSHEET_ID);
+      summary = buildBs2027RegionSummaryFromSheet_(ss.getSheetByName(sheetName));
+      putCachedBs2027RegionSummary_(sheetName, summary);
+    }
+    totalTarget += Number(summary.careTarget || 0) + Number(summary.batteryTarget || 0);
+    totalCompleted += Number(summary.careCompleted || 0) + Number(summary.batteryCompleted || 0);
+  });
+
+  return isBsCampaignCompleted_(totalTarget, totalCompleted) ? '종료' : '진행중';
+}
+
+function mapRowToBs2027VehicleData_(row, rowNum, sheetName) {
+  function fmtDate(v) {
+    if (!v) return '';
+    if (v instanceof Date) return Utilities.formatDate(v, 'GMT+9', 'yyyy-MM-dd');
+    return String(v).substring(0, 10);
+  }
+
+  return {
+    row: rowNum,
+    sheetName: sheetName || '',
+    cartVersion: String(row[BS_2027_COL.CART_VERSION - 1] || '').trim(),             // A
+    vin: String(row[BS_2027_COL.VIN - 1] || '').trim(),                              // B
+    branch: String(row[BS_2027_COL.BRANCH - 1] || '').trim(),                        // C
+    salesOffice: String(row[BS_2027_COL.SALES_OFFICE - 1] || '').trim(),             // D
+    salesPoint: String(row[BS_2027_COL.SALES_POINT - 1] || '').trim(),               // E
+    district: String(row[BS_2027_COL.DISTRICT - 1] || '').trim(),                    // F
+    manufactureDate: fmtDate(row[BS_2027_COL.MANUFACTURE_DATE - 1]),                 // H
+    productionYear: String(row[BS_2027_COL.PRODUCTION_YEAR - 1] || '').trim(),       // I
+    careTarget: String(row[BS_2027_COL.CARE_TARGET - 1] || '').trim(),               // J ('대상' / '제외')
+    batteryTarget: String(row[BS_2027_COL.BATTERY_TARGET - 1] || '').trim(),         // K ('대상')
+    part: String(row[BS_2027_COL.PART - 1] || '').trim(),                            // L (파트/권역)
+    master: String(row[BS_2027_COL.MASTER - 1] || '').trim(),                        // M (담당 마스터)
+    careCompleted: String(row[BS_2027_COL.CARE_COMPLETED - 1] || '').trim(),         // N (코코 안심케어 완료여부)
+    careCompletedDate: fmtDate(row[BS_2027_COL.CARE_DATE - 1]),                      // O (코코 안심케어 완료일자)
+    careGrade: String(row[BS_2027_COL.CARE_GRADE - 1] || '').trim(),                 // P (코코 안심케어 등급판정 A/B/C)
+    batteryCompleted: String(row[BS_2027_COL.BATTERY_COMPLETED - 1] || '').trim(),   // Q (배터리 선제점검 완료여부)
+    batteryCompletedDate: fmtDate(row[BS_2027_COL.BATTERY_DATE - 1]),                // R (배터리 선제점검 완료일자)
+    batteryProcessResult: String(row[BS_2027_COL.BATTERY_RESULT - 1] || '').trim(),  // S (배터리 처리내용)
+    memo: String(row[BS_2027_COL.MEMO - 1] || '').trim()                             // T (공용 비고/메모)
+  };
+}
+
+function calculateBs2027BranchStats_(targetBranchName, allDataSets) {
+  let careTotal = 0, careCompleted = 0;
+  let batteryTotal = 0, batteryCompleted = 0;
+  const cleanTargetBranch = targetBranchName ? targetBranchName.toLowerCase().replace(/\s+/g, '') : '';
+
+  allDataSets.forEach(function(sheetObj) {
+    const data = sheetObj.data;
+    for (let i = BS_2027_DATA_START_ROW - 1; i < data.length; i++) {
+      const row = data[i];
+      if (isBs2027ExcludedRow_(row)) continue;
+
+      const rowBranch = String(row[4] || '').toLowerCase().trim().replace(/\s+/g, '');
+      if (rowBranch !== cleanTargetBranch) continue;
+
+      if (isBs2027CareTarget_(row)) {
+        careTotal++;
+        if (String(row[BS_2027_COL.CARE_COMPLETED - 1] || '').trim() !== '') careCompleted++;
+      }
+      if (isBs2027BatteryTarget_(row)) {
+        batteryTotal++;
+        if (String(row[BS_2027_COL.BATTERY_COMPLETED - 1] || '').trim() !== '') batteryCompleted++;
+      }
+    }
+  });
+
+  const total = careTotal + batteryTotal;
+  const completed = careCompleted + batteryCompleted;
+  return {
+    name: targetBranchName,
+    total: total,
+    completed: completed,
+    rate: total ? Math.round((completed / total) * 100) : 0,
+    careTotal: careTotal,
+    careCompleted: careCompleted,
+    careRate: careTotal ? Math.round((careCompleted / careTotal) * 100) : 0,
+    batteryTotal: batteryTotal,
+    batteryCompleted: batteryCompleted,
+    batteryRate: batteryTotal ? Math.round((batteryCompleted / batteryTotal) * 100) : 0
+  };
+}
+
+/**
+ * 2027 배터리 선제점검 · 코코 안심케어 차대번호 검색
+ * J열에 "제외"가 포함된 행은 검색 결과에서 제외합니다.
+ */
+function searchBs2027(sessionToken, keyword, region) {
+  try {
+    const auth = requireSession_(sessionToken);
+    if (!auth.success) return { error: auth.message };
+    if (!hasBs2027Permission_(auth.session.permissions)) return { error: '2027 점검 조회 권한이 없습니다.' };
+    if (!isAuthorizedBs2027RegionRequest_(auth.session.permissions, region)) return { error: '해당 권역 조회 권한이 없습니다.' };
+
+    if (!keyword) return [];
+
+    const bsSheets = getAuthorizedBs2027SheetData_(auth.session.permissions, region);
+    const results = [];
+    const searchStr = String(keyword).trim().toUpperCase();
+    const branchSummaryCache = {};
+
+    bsSheets.forEach(function(sheetObj) {
+      const data = sheetObj.data;
+      for (let i = BS_2027_DATA_START_ROW - 1; i < data.length; i++) {
+        const row = data[i];
+        if (isBs2027ExcludedRow_(row)) continue;
+
+        const vin = String(row[1] || '').trim().toUpperCase();
+        if (vin && vin.indexOf(searchStr) !== -1) {
+          const vehicle = mapRowToBs2027VehicleData_(row, i + 1, sheetObj.sheetName);
+          if (vehicle.salesPoint) {
+            const branchKey = vehicle.salesPoint.toLowerCase().replace(/\s+/g, '');
+            if (!branchSummaryCache[branchKey]) {
+              branchSummaryCache[branchKey] = calculateBs2027BranchStats_(vehicle.salesPoint, bsSheets);
+            }
+            vehicle.branchSummary = branchSummaryCache[branchKey];
+          }
+          results.push(vehicle);
+          if (results.length >= 20) break;
+        }
+      }
+    });
+
+    return results;
+  } catch (e) {
+    console.error('searchBs2027 error: ' + e.toString());
+    return { error: e.toString() };
+  }
+}
+
+/**
+ * 2027 마스터 통계 조회 (수도권1/수도권2/영남/서남)
+ */
+function getBs2027MasterStats(sessionToken, masterName, region) {
+  try {
+    const auth = requireSession_(sessionToken);
+    if (!auth.success) return { error: auth.message };
+    if (!hasBs2027Permission_(auth.session.permissions)) return { error: '2027 통계 조회 권한이 없습니다.' };
+    if (!isAuthorizedBs2027RegionRequest_(auth.session.permissions, region)) return { error: '해당 권역 조회 권한이 없습니다.' };
+
+    const bsSheets = getAuthorizedBs2027SheetData_(auth.session.permissions, region);
+    let careTotal = 0, careCompleted = 0;
+    let batteryTotal = 0, batteryCompleted = 0;
+    const branchStatsMap = {};
+    const targetMaster = String(masterName || '').trim().toLowerCase();
+
+    bsSheets.forEach(function(sheetObj) {
+      const data = sheetObj.data;
+      for (let i = BS_2027_DATA_START_ROW - 1; i < data.length; i++) {
+        const row = data[i];
+        if (isBs2027ExcludedRow_(row)) continue;
+
+        const rowMaster = String(row[12] || '').trim().toLowerCase(); // M열
+        if (rowMaster !== targetMaster) continue;
+
+        const isCare = isBs2027CareTarget_(row);
+        const isBattery = isBs2027BatteryTarget_(row);
+        if (!isCare && !isBattery) continue;
+
+        const isCareDone = String(row[BS_2027_COL.CARE_COMPLETED - 1] || '').trim() !== '';       // N열
+        const isBatteryDone = String(row[BS_2027_COL.BATTERY_COMPLETED - 1] || '').trim() !== ''; // Q열
+        const dispBranchName = String(row[4] || '기타').trim() || '기타';
+        const cleanBranchName = dispBranchName.toLowerCase().replace(/\s+/g, '');
+
+        if (!branchStatsMap[cleanBranchName]) {
+          branchStatsMap[cleanBranchName] = {
+            name: dispBranchName,
+            total: 0,
+            completed: 0,
+            careTotal: 0,
+            careCompleted: 0,
+            batteryTotal: 0,
+            batteryCompleted: 0
+          };
+        }
+        const b = branchStatsMap[cleanBranchName];
+
+        if (isCare) {
+          careTotal++;
+          b.careTotal++;
+          if (isCareDone) {
+            careCompleted++;
+            b.careCompleted++;
+          }
+        }
+        if (isBattery) {
+          batteryTotal++;
+          b.batteryTotal++;
+          if (isBatteryDone) {
+            batteryCompleted++;
+            b.batteryCompleted++;
+          }
+        }
+      }
+    });
+
+    const total = careTotal + batteryTotal;
+    const completed = careCompleted + batteryCompleted;
+    const branchStats = Object.keys(branchStatsMap).map(function(key) {
+      const b = branchStatsMap[key];
+      b.total = b.careTotal + b.batteryTotal;
+      b.completed = b.careCompleted + b.batteryCompleted;
+      b.rate = b.total ? Math.round((b.completed / b.total) * 100) : 0;
+      b.careRate = b.careTotal ? Math.round((b.careCompleted / b.careTotal) * 100) : 0;
+      b.batteryRate = b.batteryTotal ? Math.round((b.batteryCompleted / b.batteryTotal) * 100) : 0;
+      return b;
+    }).sort(function(a, b) {
+      return b.rate - a.rate;
+    });
+
+    return {
+      total: total,
+      completed: completed,
+      completionRate: total ? Math.round((completed / total) * 100) : 0,
+      careTotal: careTotal,
+      careCompleted: careCompleted,
+      careCompletionRate: careTotal ? Math.round((careCompleted / careTotal) * 100) : 0,
+      batteryTotal: batteryTotal,
+      batteryCompleted: batteryCompleted,
+      batteryCompletionRate: batteryTotal ? Math.round((batteryCompleted / batteryTotal) * 100) : 0,
+      branchStats: branchStats
+    };
+  } catch (e) {
+    console.error('getBs2027MasterStats error: ' + e.toString());
+    return { error: e.toString() };
+  }
+}
+
+function findBs2027Row_(ss, allowedSheets, targetVin, preferredSheetName, preferredRow) {
+  const cleanVin = String(targetVin || '').trim();
+  if (!cleanVin || !allowedSheets || allowedSheets.length === 0) return null;
+
+  const prefSheet = String(preferredSheetName || '').trim();
+  const prefRowNum = Number(preferredRow || 0);
+
+  // 1. Fast path: 검색 결과에서 전달받은 시트/행 1건만 확인 (전체 시트 재계산/스캔 방지)
+  if (prefSheet && allowedSheets.indexOf(prefSheet) !== -1 && prefRowNum >= BS_2027_DATA_START_ROW) {
+    const sheet = ss.getSheetByName(prefSheet);
+    if (sheet && prefRowNum <= sheet.getLastRow()) {
+      const probe = sheet.getRange(prefRowNum, 2, 1, 10).getDisplayValues()[0]; // B..K
+      const vinVal = String(probe[0] || '').trim();
+      const careFlag = String(probe[8] || '').trim();    // J
+      const batteryFlag = String(probe[9] || '').trim(); // K
+      if (vinVal === cleanVin && careFlag.indexOf('제외') === -1) {
+        return {
+          sheet: sheet,
+          sheetName: prefSheet,
+          rowIdx: prefRowNum,
+          isCareTarget: careFlag === '대상',
+          isBatteryTarget: batteryFlag === '대상'
+        };
+      }
+    }
+  }
+
+  // 2. Fallback: 행 이동 시 B열(차대번호) 1개 열만 읽어 최소 범위로 탐색
+  const orderedSheets = prefSheet && allowedSheets.indexOf(prefSheet) !== -1
+    ? [prefSheet].concat(allowedSheets.filter(function(name) { return name !== prefSheet; }))
+    : allowedSheets.slice();
+
+  for (let s = 0; s < orderedSheets.length; s++) {
+    const sheetName = orderedSheets[s];
+    const sheet = ss.getSheetByName(sheetName);
+    if (!sheet) continue;
+
+    const lastRow = sheet.getLastRow();
+    if (lastRow < BS_2027_DATA_START_ROW) continue;
+
+    const rowCount = lastRow - BS_2027_DATA_START_ROW + 1;
+    const vinCol = sheet.getRange(BS_2027_DATA_START_ROW, 2, rowCount, 1).getDisplayValues();
+    for (let i = 0; i < vinCol.length; i++) {
+      if (String(vinCol[i][0] || '').trim() !== cleanVin) continue;
+      const rowIdx = BS_2027_DATA_START_ROW + i;
+      const flags = sheet.getRange(rowIdx, 10, 1, 2).getDisplayValues()[0]; // J, K
+      const careFlag = String(flags[0] || '').trim();
+      const batteryFlag = String(flags[1] || '').trim();
+      if (careFlag.indexOf('제외') !== -1) continue;
+      return {
+        sheet: sheet,
+        sheetName: sheetName,
+        rowIdx: rowIdx,
+        isCareTarget: careFlag === '대상',
+        isBatteryTarget: batteryFlag === '대상'
+      };
+    }
+  }
+
+  return null;
+}
+
+/**
+ * 2027 공용 비고/메모 저장 (T열 덮어쓰기)
+ */
+function saveBs2027Memo(sessionToken, vin, memo, sheetName, rowHint) {
+  try {
+    const auth = requireSession_(sessionToken);
+    if (!auth.success) return { success: false, message: auth.message };
+    if (!hasBs2027Permission_(auth.session.permissions)) return { success: false, message: '메모 저장 권한이 없습니다.' };
+
+    const ss = SpreadsheetApp.openById(BS_SPREADSHEET_ID);
+    const allowedSheets = getAllowedBs2027RegionSheets_(auth.session.permissions);
+    const found = findBs2027Row_(ss, allowedSheets, vin, sheetName, rowHint);
+    if (!found) return { success: false, message: '해당 차대번호를 찾을 수 없습니다.' };
+
+    const memoText = String(memo == null ? '' : memo);
+    const memoCell = found.sheet.getRange(found.rowIdx, BS_2027_COL.MEMO); // T열
+    memoCell.setNumberFormat('@');
+    memoCell.setValue(memoText);
+    SpreadsheetApp.flush();
+
+    return {
+      success: true,
+      message: '비고가 저장되었습니다.',
+      memo: memoText,
+      sheetName: found.sheetName,
+      row: found.rowIdx
+    };
+  } catch (e) {
+    return { success: false, message: e.toString() };
+  }
+}
+
+function mergeTaggedOpinionIntoMemo_(existingMemo, tagPrefix, opinion) {
+  const baseText = String(existingMemo == null ? '' : existingMemo).replace(/\r\n/g, '\n');
+  const cleanOpinion = String(opinion == null ? '' : opinion).trim();
+  if (!cleanOpinion) return baseText;
+
+  const prefix = String(tagPrefix || '').trim();
+  const taggedLine = prefix + ' ' + cleanOpinion.replace(/\r?\n+/g, ' / ');
+  const lines = baseText ? baseText.split('\n') : [];
+  let replaced = false;
+  const updated = lines.map(function(line) {
+    if (!replaced && line.trim().indexOf(prefix) === 0) {
+      replaced = true;
+      return taggedLine;
+    }
+    return line;
+  });
+
+  if (!replaced) {
+    while (updated.length > 0 && updated[updated.length - 1].trim() === '') {
+      updated.pop();
+    }
+    updated.push(taggedLine);
+  }
+  return updated.join('\n');
+}
+
+function mergeCareOpinionIntoMemo_(existingMemo, opinion) {
+  return mergeTaggedOpinionIntoMemo_(existingMemo, '[안심케어]', opinion);
+}
+
+function mergeBatteryOpinionIntoMemo_(existingMemo, opinion) {
+  return mergeTaggedOpinionIntoMemo_(existingMemo, '[배터리]', opinion);
+}
+
+function ensureBattery2027HistorySheet_(ss) {
+  let sheet = ss.getSheetByName(BS_2027_BATTERY_HISTORY_SHEET_NAME);
+  const headers = [
+    '저장일시',
+    '점검일자',
+    '권역',
+    '차대번호',
+    '영업점',
+    '지구',
+    '점검자',
+    '셀최저값',
+    '셀최대값',
+    '셀편차',
+    '처리내용',
+    '이상항목목록',
+    '점검자의견'
+  ].concat(BATTERY_2027_CHECKLIST_ITEMS.map(function(item) {
+    return item.id + '_' + item.part + ':' + item.label;
+  }));
+
+  if (!sheet) {
+    sheet = ss.insertSheet(BS_2027_BATTERY_HISTORY_SHEET_NAME);
+  }
+  if (sheet.getLastRow() === 0) {
+    const headerRange = sheet.getRange(1, 1, 1, headers.length);
+    headerRange.setValues([headers]);
+    sheet.setFrozenRows(1);
+    headerRange
+      .setFontWeight('bold')
+      .setBackground('#2E7D32')
+      .setFontColor('#ffffff');
+  }
+  return sheet;
+}
+
+/**
+ * 2027 배터리 선제점검 체크리스트 완료 처리
+ * - payload 기반 신규 체크리스트 방식 (기본 무 / 이상 유, 셀값 필수, 교체 미선택 시 '정상', 의견 [배터리] 구분)
+ * - 레거시 시그니처(vin, memo, processList, sheetName, rowHint) 호환 유지
+ */
+function markBs2027BatteryComplete(sessionToken, vinOrPayload, memo, processList, sheetName, rowHint) {
+  try {
+    const auth = requireSession_(sessionToken);
+    if (!auth.success) return { success: false, message: auth.message };
+    if (!hasBs2027Permission_(auth.session.permissions)) return { success: false, message: '완료 처리 권한이 없습니다.' };
+
+    const isPayloadMode = vinOrPayload && typeof vinOrPayload === 'object';
+    const ss = SpreadsheetApp.openById(BS_SPREADSHEET_ID);
+    const allowedSheets = getAllowedBs2027RegionSheets_(auth.session.permissions);
+
+    if (!isPayloadMode) {
+      // 레거시 호출 호환
+      const rawList = Array.isArray(processList) ? processList : [];
+      const selectedOptions = BS_2027_BATTERY_PROCESS_OPTIONS.filter(function(opt) {
+        return rawList.indexOf(opt) !== -1;
+      });
+      if (selectedOptions.length === 0) {
+        return { success: false, message: '처리내용을 1개 이상 선택해주세요.' };
+      }
+      const foundLegacy = findBs2027Row_(ss, allowedSheets, vinOrPayload, sheetName, rowHint);
+      if (!foundLegacy) return { success: false, message: '해당 차대번호를 찾을 수 없습니다.' };
+      if (!foundLegacy.isBatteryTarget) {
+        return { success: false, message: '배터리 선제점검 대상 차량이 아닙니다.' };
+      }
+      const todayLegacy = Utilities.formatDate(new Date(), 'GMT+9', 'yyyy-MM-dd');
+      const memoTextLegacy = String(memo == null ? '' : memo);
+      foundLegacy.sheet.getRange(foundLegacy.rowIdx, BS_2027_COL.BATTERY_COMPLETED, 1, 3).setValues([[
+        '완료',
+        todayLegacy,
+        selectedOptions.join(', ')
+      ]]);
+      const memoCellLegacy = foundLegacy.sheet.getRange(foundLegacy.rowIdx, BS_2027_COL.MEMO);
+      memoCellLegacy.setNumberFormat('@');
+      memoCellLegacy.setValue(memoTextLegacy);
+      SpreadsheetApp.flush();
+      clearBs2027RegionCache_(foundLegacy.sheetName);
+      clearBsMenuStatusesCache_();
+      return { success: true, message: '배터리 선제점검 완료 처리되었습니다.' };
+    }
+
+    // 체크리스트 기반 신규 저장
+    const req = vinOrPayload || {};
+    const targetVin = String(req.vin || '').trim();
+    if (!targetVin) return { success: false, message: '차대번호 정보가 없습니다.' };
+
+    const cellMinRaw = String(req.cellMin == null ? '' : req.cellMin).trim();
+    const cellMaxRaw = String(req.cellMax == null ? '' : req.cellMax).trim();
+    if (cellMinRaw === '' || cellMaxRaw === '') {
+      return { success: false, message: '셀 최저값과 최대값을 모두 입력해주세요.' };
+    }
+    const cellMin = Number(cellMinRaw);
+    const cellMax = Number(cellMaxRaw);
+    if (isNaN(cellMin) || isNaN(cellMax)) {
+      return { success: false, message: '셀 최저값과 최대값은 숫자로 입력해주세요.' };
+    }
+    if (cellMax < cellMin) {
+      return { success: false, message: '셀 최대값은 최저값보다 크거나 같아야 합니다.' };
+    }
+    const cellDiff = Math.round((cellMax - cellMin) * 1000) / 1000;
+
+    const rawItems = req.items || {};
+    const answers = {};
+    const abnormalLabels = [];
+    BATTERY_2027_CHECKLIST_ITEMS.forEach(function(item) {
+      const val = String(rawItems[item.id] || '').trim() === '유' ? '유' : '무';
+      answers[item.id] = val;
+      if (val === '유') abnormalLabels.push(item.part + ' (' + item.label.split(' ')[0] + ')');
+    });
+
+    const rawReplace = Array.isArray(req.replaceOptions) ? req.replaceOptions : [];
+    const selectedReplaces = BATTERY_2027_REPLACE_OPTIONS.filter(function(opt) {
+      return rawReplace.indexOf(opt) !== -1;
+    });
+    const processResultText = selectedReplaces.length > 0 ? selectedReplaces.join(', ') : '정상';
+
+    const found = findBs2027Row_(ss, allowedSheets, targetVin, req.sheetName, req.rowHint);
+    if (!found) return { success: false, message: '해당 차대번호를 찾을 수 없습니다.' };
+    if (!found.isBatteryTarget) {
+      return { success: false, message: '배터리 선제점검 대상 차량이 아닙니다.' };
+    }
+
+    const now = new Date();
+    const today = Utilities.formatDate(now, 'GMT+9', 'yyyy-MM-dd');
+    const savedAt = Utilities.formatDate(now, 'GMT+9', 'yyyy-MM-dd HH:mm:ss');
+    const rowSlice = found.sheet.getRange(found.rowIdx, BS_2027_COL.SALES_POINT, 1, BS_2027_COL.MEMO - BS_2027_COL.SALES_POINT + 1).getDisplayValues()[0];
+    const salesPoint = String(rowSlice[0] || '').trim();
+    const district = String(rowSlice[1] || '').trim();
+    const sheetMemo = String(rowSlice[BS_2027_COL.MEMO - BS_2027_COL.SALES_POINT] || '');
+    const baseMemo = (req.cardMemo !== undefined && req.cardMemo !== null) ? String(req.cardMemo) : sheetMemo;
+    const opinion = String(req.opinion == null ? '' : req.opinion).trim();
+    const mergedMemo = mergeBatteryOpinionIntoMemo_(baseMemo, opinion);
+
+    // 1. 권역 시트 Q, R, S + T열 기록
+    found.sheet.getRange(found.rowIdx, BS_2027_COL.BATTERY_COMPLETED, 1, 3).setValues([[
+      '완료',              // Q: 완료 여부
+      today,               // R: 완료일자
+      processResultText    // S: 처리내용 ('정상' 또는 '배터리 교체' / '충전기 교체')
+    ]]);
+    const memoCell = found.sheet.getRange(found.rowIdx, BS_2027_COL.MEMO);
+    memoCell.setNumberFormat('@');
+    memoCell.setValue(mergedMemo);
+
+    // 2. 전용 이력 시트(배터리_체크리스트) Upsert 저장
+    const historySheet = ensureBattery2027HistorySheet_(ss);
+    const inspectorName = String(auth.session.userName || '').trim();
+    const historyRow = [
+      savedAt,
+      today,
+      found.sheetName,
+      targetVin,
+      salesPoint,
+      district,
+      inspectorName,
+      cellMin,
+      cellMax,
+      cellDiff,
+      processResultText,
+      abnormalLabels.join(', '),
+      opinion
+    ].concat(BATTERY_2027_CHECKLIST_ITEMS.map(function(item) {
+      return answers[item.id];
+    }));
+    upsertCare2027HistoryRow_(historySheet, found.sheetName, targetVin, historyRow);
+
+    SpreadsheetApp.flush();
+    clearBs2027RegionCache_(found.sheetName);
+    clearBsMenuStatusesCache_();
+
+    return {
+      success: true,
+      message: '배터리 선제점검 완료 처리되었습니다. (처리내용: ' + processResultText + ')',
+      processResult: processResultText,
+      cellDiff: cellDiff,
+      completedDate: today,
+      mergedMemo: mergedMemo
+    };
+  } catch (e) {
+    return { success: false, message: e.toString() };
+  }
+}
+
+function calculateCare2027Evaluation_(rawItems) {
+  const answers = {};
+  const abnormalPartMap = {};
+  const abnormalParts = [];
+  let hasC = false;
+  let hasB = false;
+
+  CARE_2027_CHECKLIST_ITEMS.forEach(function(item) {
+    const val = String((rawItems && rawItems[item.id]) || '').trim() === '유' ? '유' : '무';
+    answers[item.id] = val;
+    if (val === '유') {
+      if (!abnormalPartMap[item.part]) {
+        abnormalPartMap[item.part] = true;
+        abnormalParts.push(item.part);
+      }
+      if (item.grade === 'C') hasC = true;
+      else if (item.grade === 'B') hasB = true;
+    }
+  });
+
+  const finalGrade = hasC ? 'C' : (hasB ? 'B' : 'A');
+  return {
+    answers: answers,
+    abnormalParts: abnormalParts,
+    finalGrade: finalGrade
+  };
+}
+
+function ensureCare2027HistorySheet_(ss) {
+  let sheet = ss.getSheetByName(BS_2027_CARE_HISTORY_SHEET_NAME);
+  const headers = [
+    '저장일시',
+    '점검일자',
+    '권역',
+    '차대번호',
+    '영업점',
+    '지구',
+    '점검자',
+    '셀최저값',
+    '셀최대값',
+    '셀편차',
+    '최종등급',
+    '이상부품목록',
+    '점검자의견'
+  ].concat(CARE_2027_CHECKLIST_ITEMS.map(function(item) {
+    return item.id + '_' + item.part + ':' + item.label;
+  }));
+
+  if (!sheet) {
+    sheet = ss.insertSheet(BS_2027_CARE_HISTORY_SHEET_NAME);
+  }
+  if (sheet.getLastRow() === 0) {
+    const headerRange = sheet.getRange(1, 1, 1, headers.length);
+    headerRange.setValues([headers]);
+    sheet.setFrozenRows(1);
+    headerRange
+      .setFontWeight('bold')
+      .setBackground('#1f4e79')
+      .setFontColor('#ffffff');
+  }
+  return sheet;
+}
+
+/**
+ * 2027 코코 안심케어 체크리스트 완료 처리
+ * - 권역 시트: N(완료), O(완료일자), P(최종등급 A/B/C), T(비고 - [안심케어] 구분 반영)
+ * - 이력 시트(안심케어_체크리스트): 30개 항목 유/무, 셀 최저/최대/편차, 최종등급, 점검자 의견 저장
+ */
+function markBs2027CareComplete(sessionToken, payload) {
+  try {
+    const auth = requireSession_(sessionToken);
+    if (!auth.success) return { success: false, message: auth.message };
+    if (!hasBs2027Permission_(auth.session.permissions)) return { success: false, message: '완료 처리 권한이 없습니다.' };
+
+    const req = payload || {};
+    const targetVin = String(req.vin || '').trim();
+    if (!targetVin) return { success: false, message: '차대번호 정보가 없습니다.' };
+
+    const cellMinRaw = String(req.cellMin == null ? '' : req.cellMin).trim();
+    const cellMaxRaw = String(req.cellMax == null ? '' : req.cellMax).trim();
+    if (cellMinRaw === '' || cellMaxRaw === '') {
+      return { success: false, message: '셀 최저값과 최대값을 모두 입력해주세요.' };
+    }
+    const cellMin = Number(cellMinRaw);
+    const cellMax = Number(cellMaxRaw);
+    if (isNaN(cellMin) || isNaN(cellMax)) {
+      return { success: false, message: '셀 최저값과 최대값은 숫자로 입력해주세요.' };
+    }
+    if (cellMax < cellMin) {
+      return { success: false, message: '셀 최대값은 최저값보다 크거나 같아야 합니다.' };
+    }
+    const cellDiff = Math.round((cellMax - cellMin) * 1000) / 1000;
+
+    const evaluation = calculateCare2027Evaluation_(req.items || {});
+    const ss = SpreadsheetApp.openById(BS_SPREADSHEET_ID);
+    const allowedSheets = getAllowedBs2027RegionSheets_(auth.session.permissions);
+    const found = findBs2027Row_(ss, allowedSheets, targetVin, req.sheetName, req.rowHint);
+    if (!found) return { success: false, message: '해당 차대번호를 찾을 수 없습니다.' };
+    if (!found.isCareTarget) {
+      return { success: false, message: '코코 안심케어 대상 차량이 아닙니다.' };
+    }
+
+    const now = new Date();
+    const today = Utilities.formatDate(now, 'GMT+9', 'yyyy-MM-dd');
+    const savedAt = Utilities.formatDate(now, 'GMT+9', 'yyyy-MM-dd HH:mm:ss');
+    const rowSlice = found.sheet.getRange(found.rowIdx, BS_2027_COL.SALES_POINT, 1, BS_2027_COL.MEMO - BS_2027_COL.SALES_POINT + 1).getDisplayValues()[0];
+    const salesPoint = String(rowSlice[0] || '').trim(); // E
+    const district = String(rowSlice[1] || '').trim();   // F
+    const sheetMemo = String(rowSlice[BS_2027_COL.MEMO - BS_2027_COL.SALES_POINT] || '');
+    const baseMemo = (req.cardMemo !== undefined && req.cardMemo !== null) ? String(req.cardMemo) : sheetMemo;
+    const opinion = String(req.opinion == null ? '' : req.opinion).trim();
+    const mergedMemo = mergeCareOpinionIntoMemo_(baseMemo, opinion);
+
+    // 1. 권역 시트 N, O, P + T열 기록
+    found.sheet.getRange(found.rowIdx, BS_2027_COL.CARE_COMPLETED, 1, 3).setValues([[
+      '완료',                 // N: 완료 여부
+      today,                  // O: 완료일자
+      evaluation.finalGrade   // P: 등급판정 (A/B/C)
+    ]]);
+    const memoCell = found.sheet.getRange(found.rowIdx, BS_2027_COL.MEMO); // T: 비고/메모
+    memoCell.setNumberFormat('@');
+    memoCell.setValue(mergedMemo);
+
+    // 2. 상세 이력 시트(안심케어_체크리스트) Upsert (동일 권역·차대번호 기존 행은 덮어쓰기, 없으면 추가)
+    const historySheet = ensureCare2027HistorySheet_(ss);
+    const inspectorName = String(auth.session.userName || '').trim();
+    const historyRow = [
+      savedAt,
+      today,
+      found.sheetName,
+      targetVin,
+      salesPoint,
+      district,
+      inspectorName,
+      cellMin,
+      cellMax,
+      cellDiff,
+      evaluation.finalGrade,
+      evaluation.abnormalParts.join(', '),
+      opinion
+    ].concat(CARE_2027_CHECKLIST_ITEMS.map(function(item) {
+      return evaluation.answers[item.id];
+    }));
+    upsertCare2027HistoryRow_(historySheet, found.sheetName, targetVin, historyRow);
+
+    SpreadsheetApp.flush();
+    clearBs2027RegionCache_(found.sheetName);
+    clearBsMenuStatusesCache_();
+
+    return {
+      success: true,
+      message: '코코 안심케어 완료 처리되었습니다. (최종 등급: ' + evaluation.finalGrade + ')',
+      grade: evaluation.finalGrade,
+      cellDiff: cellDiff,
+      completedDate: today,
+      mergedMemo: mergedMemo
+    };
+  } catch (e) {
+    return { success: false, message: e.toString() };
+  }
+}
+
+function upsertCare2027HistoryRow_(historySheet, region, vin, historyRow) {
+  const cleanRegion = String(region || '').trim();
+  const cleanVin = String(vin || '').trim().toUpperCase();
+  const lastRow = historySheet.getLastRow();
+
+  if (lastRow >= 2) {
+    const keyCols = historySheet.getRange(2, 3, lastRow - 1, 2).getDisplayValues(); // C: 권역, D: 차대번호
+    const matchedRows = [];
+    for (let i = 0; i < keyCols.length; i++) {
+      const rRegion = String(keyCols[i][0] || '').trim();
+      const rVin = String(keyCols[i][1] || '').trim().toUpperCase();
+      if (rRegion === cleanRegion && rVin === cleanVin) {
+        matchedRows.push(i + 2);
+      }
+    }
+    if (matchedRows.length > 0) {
+      // 가장 최신 행 1개에 덮어쓰고, 혹시 남아있던 이전 중복 행은 역순 삭제
+      const keepRow = matchedRows[matchedRows.length - 1];
+      historySheet.getRange(keepRow, 1, 1, historyRow.length).setValues([historyRow]);
+      for (let d = matchedRows.length - 2; d >= 0; d--) {
+        historySheet.deleteRow(matchedRows[d]);
+      }
+      return;
+    }
+  }
+
+  historySheet.appendRow(historyRow);
+}
+
+function buildActiveCare2027CompletedMap_(ss, regionNames) {
+  const activeMap = {};
+  (regionNames || []).forEach(function(sheetName) {
+    const sheet = ss.getSheetByName(sheetName);
+    if (!sheet) return;
+    const lastRow = sheet.getLastRow();
+    if (lastRow < BS_2027_DATA_START_ROW) return;
+
+    // B(2) ~ N(14): B=차대번호, J=안심케어 대상/제외, N=안심케어 완료여부
+    const startCol = BS_2027_COL.VIN;
+    const numCols = BS_2027_COL.CARE_COMPLETED - startCol + 1;
+    const rows = sheet.getRange(BS_2027_DATA_START_ROW, startCol, lastRow - BS_2027_DATA_START_ROW + 1, numCols).getDisplayValues();
+    rows.forEach(function(r) {
+      const vin = String(r[0] || '').trim().toUpperCase();
+      if (!vin) return;
+      const careFlag = String(r[BS_2027_COL.CARE_TARGET - startCol] || '').trim();
+      const careDone = String(r[BS_2027_COL.CARE_COMPLETED - startCol] || '').trim();
+      if (careFlag === '대상' && careDone !== '') {
+        activeMap[sheetName + '|' + vin] = true;
+      }
+    });
+  });
+  return activeMap;
+}
+
+/**
+ * 관리시트(수도권1~서남)에서 안심케어 완료(N열)가 삭제/제외된 건과 중복 구이력을
+ * 안심케어_체크리스트 시트에서 정리한 뒤 최신 유효 이력 목록을 반환합니다.
+ */
+function syncAndReadCare2027History_(ss, historySheet, targetRegions) {
+  if (!historySheet || historySheet.getLastRow() < 2) return [];
+
+  const activeMap = buildActiveCare2027CompletedMap_(ss, targetRegions);
+  const lastCol = 13 + CARE_2027_CHECKLIST_ITEMS.length;
+  const rows = historySheet.getRange(2, 1, historySheet.getLastRow() - 1, lastCol).getDisplayValues();
+
+  // 동일 (권역, 차대번호) 중 가장 아래(최신) 행만 유지하기 위해 역순 스캔
+  const seenLatestKey = {};
+  const deleteRowNos = [];
+  const validRows = [];
+
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const rowNo = i + 2;
+    const rec = mapCare2027HistoryRow_(rows[i], rowNo);
+    if (!rec.vin) continue;
+    if (targetRegions.indexOf(rec.region) === -1) continue;
+
+    const key = rec.region + '|' + rec.vin.toUpperCase();
+    if (!activeMap[key] || seenLatestKey[key]) {
+      deleteRowNos.push(rowNo);
+    } else {
+      seenLatestKey[key] = true;
+      validRows.push(rec);
+    }
+  }
+
+  if (deleteRowNos.length > 0) {
+    // deleteRowNos는 이미 내림차순이므로 안전하게 하단부터 삭제
+    deleteRowNos.forEach(function(rowNo) {
+      historySheet.deleteRow(rowNo);
+    });
+    SpreadsheetApp.flush();
+
+    // 삭제 후 행 번호 재계산 (rowNo보다 앞선 행이 몇 개 삭제되었는지 차감)
+    validRows.forEach(function(rec) {
+      let shift = 0;
+      deleteRowNos.forEach(function(delNo) {
+        if (delNo < rec.rowNo) shift++;
+      });
+      rec.rowNo = rec.rowNo - shift;
+    });
+  }
+
+  return validRows;
+}
+
+function mapCare2027HistoryRow_(row, rowNo) {
+  const answers = {};
+  CARE_2027_CHECKLIST_ITEMS.forEach(function(item, idx) {
+    answers[item.id] = String(row[13 + idx] || '').trim() === '유' ? '유' : '무';
+  });
+
+  return {
+    rowNo: rowNo,
+    savedAt: String(row[0] || '').trim(),
+    inspectDate: String(row[1] || '').trim().substring(0, 10),
+    region: String(row[2] || '').trim(),
+    vin: String(row[3] || '').trim(),
+    salesPoint: String(row[4] || '').trim(),
+    district: String(row[5] || '').trim(),
+    inspector: String(row[6] || '').trim(),
+    cellMin: String(row[7] || '').trim(),
+    cellMax: String(row[8] || '').trim(),
+    cellDiff: String(row[9] || '').trim(),
+    grade: String(row[10] || '').trim(),
+    abnormalParts: String(row[11] || '').trim(),
+    opinion: String(row[12] || '').trim(),
+    answers: answers
+  };
+}
+
+/**
+ * 2027 코코 안심케어 체크리스트 이력 목록 조회 (3번째 체크리스트 탭)
+ */
+function getCare2027ChecklistHistory(sessionToken, filters) {
+  try {
+    const auth = requireSession_(sessionToken);
+    if (!auth.success) return { success: false, message: auth.message, items: [] };
+    if (!hasBs2027Permission_(auth.session.permissions)) {
+      return { success: false, message: '2027 체크리스트 조회 권한이 없습니다.', items: [] };
+    }
+
+    const req = filters || {};
+    const requestedRegion = String(req.region || '').trim();
+    if (!isAuthorizedBs2027RegionRequest_(auth.session.permissions, requestedRegion)) {
+      return { success: false, message: '해당 권역 조회 권한이 없습니다.', items: [] };
+    }
+
+    const ss = SpreadsheetApp.openById(BS_SPREADSHEET_ID);
+    const sheet = ss.getSheetByName(BS_2027_CARE_HISTORY_SHEET_NAME);
+    if (!sheet || sheet.getLastRow() < 2) {
+      return { success: true, items: [], maxBatch: BS_2027_CARE_PDF_MAX_BATCH };
+    }
+
+    const allowedRegions = requestedRegion
+      ? [requestedRegion]
+      : getAllowedBs2027RegionSheets_(auth.session.permissions);
+    const dateFrom = String(req.dateFrom || '').trim();
+    const dateTo = String(req.dateTo || '').trim();
+    const gradeFilter = String(req.grade || 'ALL').trim().toUpperCase();
+    const keyword = normalizeText(req.keyword || '');
+
+    const syncedRecords = syncAndReadCare2027History_(ss, sheet, allowedRegions);
+    const items = [];
+
+    for (let i = 0; i < syncedRecords.length; i++) {
+      const rec = syncedRecords[i];
+      if (dateFrom && rec.inspectDate && rec.inspectDate < dateFrom) continue;
+      if (dateTo && rec.inspectDate && rec.inspectDate > dateTo) continue;
+      if (gradeFilter && gradeFilter !== 'ALL' && rec.grade.toUpperCase() !== gradeFilter) continue;
+
+      if (keyword) {
+        const hay = normalizeText([rec.vin, rec.salesPoint, rec.district, rec.inspector, rec.region].join(' '));
+        if (hay.indexOf(keyword) === -1) continue;
+      }
+
+      items.push({
+        rowNo: rec.rowNo,
+        savedAt: rec.savedAt,
+        inspectDate: rec.inspectDate,
+        region: rec.region,
+        vin: rec.vin,
+        salesPoint: rec.salesPoint,
+        district: rec.district,
+        inspector: rec.inspector,
+        cellMin: rec.cellMin,
+        cellMax: rec.cellMax,
+        cellDiff: rec.cellDiff,
+        grade: rec.grade,
+        abnormalParts: rec.abnormalParts,
+        opinion: rec.opinion
+      });
+    }
+
+    items.sort(function(a, b) {
+      if (a.savedAt === b.savedAt) return b.rowNo - a.rowNo;
+      return a.savedAt < b.savedAt ? 1 : -1;
+    });
+
+    return {
+      success: true,
+      items: items,
+      maxBatch: BS_2027_CARE_PDF_MAX_BATCH
+    };
+  } catch (e) {
+    return { success: false, message: e.toString(), items: [] };
+  }
+}
+
+function resolveCare2027TemplateLayout_(sheet) {
+  let infoHeaderRow = BS_2027_CARE_TEMPLATE_DEFAULT_HEADER_ROW;
+  let opinionRow = 0;
+
+  try {
+    const scanRows = Math.min(sheet.getMaxRows(), 50);
+    const colA = sheet.getRange(1, 1, scanRows, 1).getDisplayValues();
+    for (let i = 0; i < colA.length; i++) {
+      const text = String(colA[i][0] || '').trim();
+      if (text === '점검일자') infoHeaderRow = i + 1;
+      if (text === '점검자 의견') opinionRow = i + 1;
+    }
+  } catch (ignore) {}
+
+  const cellValueRow = Math.max(infoHeaderRow - 2, 2); // Z3/AB3/AD3/AF3
+  const infoValueRow = infoHeaderRow + 1;              // A6/G6/O6/U6
+  const itemStartRow = infoHeaderRow + 5;              // AF10:AI39
+  const resolvedOpinionRow = opinionRow || (infoHeaderRow + 35); // I40
+  const lastContentRow = Math.max(resolvedOpinionRow, itemStartRow + CARE_2027_CHECKLIST_ITEMS.length - 1);
+
+  return {
+    cellValueRow: cellValueRow,
+    infoValueRow: infoValueRow,
+    itemStartRow: itemStartRow,
+    opinionRow: resolvedOpinionRow,
+    lastRow: lastContentRow
+  };
+}
+
+function fillCare2027TemplateSheet_(sheet, record, layout) {
+  const pos = layout || resolveCare2027TemplateLayout_(sheet);
+
+  // 우측 상단: 셀(최저값/최대값/편차) & 등급
+  sheet.getRange('Z' + pos.cellValueRow).setValue(record.cellMin);
+  sheet.getRange('AB' + pos.cellValueRow).setValue(record.cellMax);
+  sheet.getRange('AD' + pos.cellValueRow).setValue(record.cellDiff);
+  sheet.getRange('AF' + pos.cellValueRow).setValue(record.grade);
+
+  // 기본 정보 행 — 확인자(AA)는 기존 '(서명)' 공란 유지
+  const locationText = [record.salesPoint, record.district].filter(Boolean).join(' / ') || '/';
+  const inspectorText = record.inspector ? (record.inspector + '  (서명)') : '(서명)';
+  sheet.getRange('A' + pos.infoValueRow).setNumberFormat('@').setValue(record.inspectDate);
+  sheet.getRange('G' + pos.infoValueRow).setNumberFormat('@').setValue(record.vin);
+  sheet.getRange('O' + pos.infoValueRow).setNumberFormat('@').setValue(locationText);
+  sheet.getRange('U' + pos.infoValueRow).setNumberFormat('@').setValue(inspectorText);
+
+  // 30개 점검항목 유/무 (AF=유, AH=무)
+  const markMatrix = CARE_2027_CHECKLIST_ITEMS.map(function(item) {
+    const isAbnormal = record.answers && record.answers[item.id] === '유';
+    return isAbnormal
+      ? [BS_2027_CARE_MARK, '', '', '']
+      : ['', '', BS_2027_CARE_MARK, ''];
+  });
+  sheet.getRange(pos.itemStartRow, 32, CARE_2027_CHECKLIST_ITEMS.length, 4).setValues(markMatrix);
+
+  // 점검자 의견 (I열)
+  sheet.getRange('I' + pos.opinionRow).setNumberFormat('@').setValue(record.opinion || '');
+}
+
+/**
+ * 2027 코코 안심케어 체크리스트 PDF 내보내기 (단건 VIN 또는 다건 rowNos)
+ * 템플릿 탭('체크리스트(코코 안심케어)')을 임시 스프레드시트로 복제해 채운 뒤 A4 PDF로 변환합니다.
+ */
+function exportCare2027ChecklistPdf(sessionToken, options) {
+  let tempSpreadsheetId = '';
+  try {
+    const auth = requireSession_(sessionToken);
+    if (!auth.success) return { success: false, message: auth.message };
+    if (!hasBs2027Permission_(auth.session.permissions)) {
+      return { success: false, message: '2027 체크리스트 다운로드 권한이 없습니다.' };
+    }
+
+    const req = options || {};
+    const ss = SpreadsheetApp.openById(BS_SPREADSHEET_ID);
+    const historySheet = ss.getSheetByName(BS_2027_CARE_HISTORY_SHEET_NAME);
+    if (!historySheet || historySheet.getLastRow() < 2) {
+      return { success: false, message: '저장된 코코 안심케어 체크리스트 이력이 없습니다.' };
+    }
+
+    const templateSheet = ss.getSheetByName(BS_2027_CARE_TEMPLATE_SHEET_NAME);
+    if (!templateSheet) {
+      return { success: false, message: '양식 시트(' + BS_2027_CARE_TEMPLATE_SHEET_NAME + ')를 찾을 수 없습니다.' };
+    }
+
+    const allowedRegions = getAllowedBs2027RegionSheets_(auth.session.permissions);
+    const activeMap = buildActiveCare2027CompletedMap_(ss, allowedRegions);
+    const lastCol = 13 + CARE_2027_CHECKLIST_ITEMS.length;
+    const allRows = historySheet.getRange(2, 1, historySheet.getLastRow() - 1, lastCol).getDisplayValues();
+    const targetRecords = [];
+
+    if (Array.isArray(req.rowNos) && req.rowNos.length > 0) {
+      const uniqueRowNos = [];
+      req.rowNos.forEach(function(n) {
+        const num = Number(n);
+        if (num >= 2 && uniqueRowNos.indexOf(num) === -1) uniqueRowNos.push(num);
+      });
+      if (uniqueRowNos.length === 0) {
+        return { success: false, message: '다운로드할 체크리스트를 선택해주세요.' };
+      }
+      if (uniqueRowNos.length > BS_2027_CARE_PDF_MAX_BATCH) {
+        return { success: false, message: '일괄 PDF 다운로드는 1회 최대 ' + BS_2027_CARE_PDF_MAX_BATCH + '건까지 가능합니다.' };
+      }
+
+      uniqueRowNos.forEach(function(rowNo) {
+        const idx = rowNo - 2;
+        if (idx < 0 || idx >= allRows.length) return;
+        const rec = mapCare2027HistoryRow_(allRows[idx], rowNo);
+        if (!rec.vin || allowedRegions.indexOf(rec.region) === -1) return;
+        if (!activeMap[rec.region + '|' + rec.vin.toUpperCase()]) return;
+        targetRecords.push(rec);
+      });
+    } else if (req.vin) {
+      const targetVin = String(req.vin || '').trim().toUpperCase();
+      for (let i = allRows.length - 1; i >= 0; i--) {
+        const rec = mapCare2027HistoryRow_(allRows[i], i + 2);
+        if (rec.vin.toUpperCase() === targetVin && allowedRegions.indexOf(rec.region) !== -1 && activeMap[rec.region + '|' + targetVin]) {
+          targetRecords.push(rec);
+          break;
+        }
+      }
+    } else {
+      return { success: false, message: '다운로드할 대상 정보가 없습니다.' };
+    }
+
+    if (targetRecords.length === 0) {
+      return { success: false, message: '다운로드 가능한 체크리스트 이력을 찾을 수 없습니다.' };
+    }
+
+    const tempSs = SpreadsheetApp.create('코코안심케어_PDF임시_' + new Date().getTime());
+    tempSpreadsheetId = tempSs.getId();
+    const defaultSheet = tempSs.getSheets()[0];
+
+    const baseSheet = templateSheet.copyTo(tempSs);
+    baseSheet.setName('PAGE_1');
+    tempSs.deleteSheet(defaultSheet);
+
+    // 템플릿 행 구조 자동 감지(현재 1행 여백 포함 40행까지 -> 41행 이하 빈 행 제거)
+    const templateLayout = resolveCare2027TemplateLayout_(baseSheet);
+    const maxRows = baseSheet.getMaxRows();
+    if (maxRows > templateLayout.lastRow) {
+      baseSheet.deleteRows(templateLayout.lastRow + 1, maxRows - templateLayout.lastRow);
+    }
+
+    targetRecords.forEach(function(rec, index) {
+      const pageSheet = index === 0 ? baseSheet : baseSheet.copyTo(tempSs);
+      if (index > 0) pageSheet.setName('PAGE_' + (index + 1));
+      fillCare2027TemplateSheet_(pageSheet, rec, templateLayout);
+    });
+
+    SpreadsheetApp.flush();
+
+    const exportUrl = 'https://docs.google.com/spreadsheets/d/' + tempSpreadsheetId +
+      '/export?format=pdf' +
+      '&size=A4' +
+      '&portrait=true' +
+      '&fitw=true' +
+      '&scale=4' +
+      '&top_margin=0.25&bottom_margin=0.25&left_margin=0.25&right_margin=0.25' +
+      '&sheetnames=false&printtitle=false&pagenumbers=false&gridlines=false&fzr=false';
+
+    const response = UrlFetchApp.fetch(exportUrl, {
+      headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() },
+      muteHttpExceptions: true
+    });
+
+    if (response.getResponseCode() !== 200) {
+      return { success: false, message: 'PDF 변환에 실패했습니다. (' + response.getResponseCode() + ')' };
+    }
+
+    const today = Utilities.formatDate(new Date(), 'GMT+9', 'yyyy-MM-dd');
+    const fileName = targetRecords.length === 1
+      ? ('코코안심케어_체크리스트_' + targetRecords[0].vin + '_' + (targetRecords[0].inspectDate || today) + '.pdf')
+      : ('코코안심케어_체크리스트_' + targetRecords.length + '건_' + today + '.pdf');
+
+    return {
+      success: true,
+      fileName: fileName,
+      mimeType: 'application/pdf',
+      count: targetRecords.length,
+      base64: Utilities.base64Encode(response.getBlob().getBytes())
+    };
+  } catch (e) {
+    return { success: false, message: e.toString() };
+  } finally {
+    if (tempSpreadsheetId) {
+      try {
+        DriveApp.getFileById(tempSpreadsheetId).setTrashed(true);
+      } catch (ignore) {}
+    }
+  }
+}
+
+// ==========================================
+// 2027 배터리 선제점검 체크리스트 조회 & 가로 PDF 출력
+// ==========================================
+
+function mapBattery2027HistoryRow_(row, rowNo) {
+  const answers = {};
+  BATTERY_2027_CHECKLIST_ITEMS.forEach(function(item, idx) {
+    answers[item.id] = String(row[13 + idx] || '').trim() === '유' ? '유' : '무';
+  });
+
+  return {
+    rowNo: rowNo,
+    savedAt: String(row[0] || '').trim(),
+    inspectDate: String(row[1] || '').trim().substring(0, 10),
+    region: String(row[2] || '').trim(),
+    vin: String(row[3] || '').trim(),
+    salesPoint: String(row[4] || '').trim(),
+    district: String(row[5] || '').trim(),
+    inspector: String(row[6] || '').trim(),
+    cellMin: String(row[7] || '').trim(),
+    cellMax: String(row[8] || '').trim(),
+    cellDiff: String(row[9] || '').trim(),
+    processResult: String(row[10] || '').trim(),
+    abnormalItems: String(row[11] || '').trim(),
+    opinion: String(row[12] || '').trim(),
+    answers: answers
+  };
+}
+
+function buildActiveBattery2027CompletedMap_(ss, regionNames) {
+  const activeMap = {};
+  (regionNames || []).forEach(function(sheetName) {
+    const sheet = ss.getSheetByName(sheetName);
+    if (!sheet) return;
+    const lastRow = sheet.getLastRow();
+    if (lastRow < BS_2027_DATA_START_ROW) return;
+
+    // B(2) ~ Q(17): B=차대번호, J=제외여부, K=배터리 대상, Q=배터리 완료여부
+    const startCol = BS_2027_COL.VIN;
+    const numCols = BS_2027_COL.BATTERY_COMPLETED - startCol + 1;
+    const rows = sheet.getRange(BS_2027_DATA_START_ROW, startCol, lastRow - BS_2027_DATA_START_ROW + 1, numCols).getDisplayValues();
+    rows.forEach(function(r) {
+      const vin = String(r[0] || '').trim().toUpperCase();
+      if (!vin) return;
+      const careFlag = String(r[BS_2027_COL.CARE_TARGET - startCol] || '').trim();
+      if (careFlag.indexOf('제외') !== -1) return;
+      const batteryFlag = String(r[BS_2027_COL.BATTERY_TARGET - startCol] || '').trim();
+      const batteryDone = String(r[BS_2027_COL.BATTERY_COMPLETED - startCol] || '').trim();
+      if (batteryFlag === '대상' && batteryDone !== '') {
+        activeMap[sheetName + '|' + vin] = true;
+      }
+    });
+  });
+  return activeMap;
+}
+
+function syncAndReadBattery2027History_(ss, historySheet, targetRegions) {
+  if (!historySheet || historySheet.getLastRow() < 2) return [];
+
+  const activeMap = buildActiveBattery2027CompletedMap_(ss, targetRegions);
+  const lastCol = 13 + BATTERY_2027_CHECKLIST_ITEMS.length;
+  const rows = historySheet.getRange(2, 1, historySheet.getLastRow() - 1, lastCol).getDisplayValues();
+
+  const seenLatestKey = {};
+  const deleteRowNos = [];
+  const validRows = [];
+
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const rowNo = i + 2;
+    const rec = mapBattery2027HistoryRow_(rows[i], rowNo);
+    if (!rec.vin) continue;
+    if (targetRegions.indexOf(rec.region) === -1) continue;
+
+    const key = rec.region + '|' + rec.vin.toUpperCase();
+    if (!activeMap[key] || seenLatestKey[key]) {
+      deleteRowNos.push(rowNo);
+    } else {
+      seenLatestKey[key] = true;
+      validRows.push(rec);
+    }
+  }
+
+  if (deleteRowNos.length > 0) {
+    deleteRowNos.forEach(function(rowNo) {
+      historySheet.deleteRow(rowNo);
+    });
+    SpreadsheetApp.flush();
+
+    validRows.forEach(function(rec) {
+      let shift = 0;
+      deleteRowNos.forEach(function(delNo) {
+        if (delNo < rec.rowNo) shift++;
+      });
+      rec.rowNo = rec.rowNo - shift;
+    });
+  }
+
+  return validRows;
+}
+
+/**
+ * 2027 배터리 선제점검 체크리스트 이력 목록 조회
+ */
+function getBattery2027ChecklistHistory(sessionToken, filters) {
+  try {
+    const auth = requireSession_(sessionToken);
+    if (!auth.success) return { success: false, message: auth.message, items: [] };
+    if (!hasBs2027Permission_(auth.session.permissions)) {
+      return { success: false, message: '2027 체크리스트 조회 권한이 없습니다.', items: [] };
+    }
+
+    const req = filters || {};
+    const requestedRegion = String(req.region || '').trim();
+    if (!isAuthorizedBs2027RegionRequest_(auth.session.permissions, requestedRegion)) {
+      return { success: false, message: '해당 권역 조회 권한이 없습니다.', items: [] };
+    }
+
+    const ss = SpreadsheetApp.openById(BS_SPREADSHEET_ID);
+    const sheet = ss.getSheetByName(BS_2027_BATTERY_HISTORY_SHEET_NAME);
+    if (!sheet || sheet.getLastRow() < 2) {
+      return { success: true, items: [], maxBatch: BS_2027_CARE_PDF_MAX_BATCH };
+    }
+
+    const allowedRegions = requestedRegion
+      ? [requestedRegion]
+      : getAllowedBs2027RegionSheets_(auth.session.permissions);
+    const dateFrom = String(req.dateFrom || '').trim();
+    const dateTo = String(req.dateTo || '').trim();
+    const resultFilter = String(req.processResult || 'ALL').trim();
+    const keyword = normalizeText(req.keyword || '');
+
+    const syncedRecords = syncAndReadBattery2027History_(ss, sheet, allowedRegions);
+    const items = [];
+
+    for (let i = 0; i < syncedRecords.length; i++) {
+      const rec = syncedRecords[i];
+      if (dateFrom && rec.inspectDate && rec.inspectDate < dateFrom) continue;
+      if (dateTo && rec.inspectDate && rec.inspectDate > dateTo) continue;
+      if (resultFilter && resultFilter !== 'ALL' && rec.processResult.indexOf(resultFilter) === -1) continue;
+
+      if (keyword) {
+        const hay = normalizeText([rec.vin, rec.salesPoint, rec.district, rec.inspector, rec.region].join(' '));
+        if (hay.indexOf(keyword) === -1) continue;
+      }
+
+      items.push({
+        rowNo: rec.rowNo,
+        savedAt: rec.savedAt,
+        inspectDate: rec.inspectDate,
+        region: rec.region,
+        vin: rec.vin,
+        salesPoint: rec.salesPoint,
+        district: rec.district,
+        inspector: rec.inspector,
+        cellMin: rec.cellMin,
+        cellMax: rec.cellMax,
+        cellDiff: rec.cellDiff,
+        processResult: rec.processResult,
+        abnormalItems: rec.abnormalItems,
+        opinion: rec.opinion
+      });
+    }
+
+    items.sort(function(a, b) {
+      if (a.savedAt === b.savedAt) return b.rowNo - a.rowNo;
+      return a.savedAt < b.savedAt ? 1 : -1;
+    });
+
+    return {
+      success: true,
+      items: items,
+      maxBatch: BS_2027_CARE_PDF_MAX_BATCH
+    };
+  } catch (e) {
+    return { success: false, message: e.toString(), items: [] };
+  }
+}
+
+function resolveBattery2027TemplateLayout_(sheet) {
+  let infoHeaderRow = BS_2027_CARE_TEMPLATE_DEFAULT_HEADER_ROW; // A5='점검일자'
+  let opinionRow = 0;
+
+  try {
+    const scanRows = Math.min(sheet.getMaxRows(), 30);
+    const colA = sheet.getRange(1, 1, scanRows, 1).getDisplayValues();
+    for (let i = 0; i < colA.length; i++) {
+      const text = String(colA[i][0] || '').trim();
+      if (text === '점검일자') infoHeaderRow = i + 1;
+      if (text === '점검자 의견') opinionRow = i + 1;
+    }
+  } catch (ignore) {}
+
+  const cellValueRow = Math.max(infoHeaderRow - 2, 2); // AA3 / AC3 / AE3
+  const infoValueRow = infoHeaderRow + 1;              // A6 / G6 / N6 / T6
+  const itemStartRow = infoHeaderRow + 5;              // AE10:AH14
+  const resolvedOpinionRow = opinionRow || (infoHeaderRow + 10); // I15
+  const lastContentRow = Math.max(resolvedOpinionRow, itemStartRow + BATTERY_2027_CHECKLIST_ITEMS.length - 1);
+
+  return {
+    cellValueRow: cellValueRow,
+    infoValueRow: infoValueRow,
+    itemStartRow: itemStartRow,
+    opinionRow: resolvedOpinionRow,
+    lastRow: lastContentRow
+  };
+}
+
+function fillBattery2027TemplateSheet_(sheet, record, layout) {
+  const pos = layout || resolveBattery2027TemplateLayout_(sheet);
+
+  // 우측 상단 셀 3칸 (AA3=최저, AC3=최대, AE3=편차)
+  sheet.getRange('AA' + pos.cellValueRow).setValue(record.cellMin);
+  sheet.getRange('AC' + pos.cellValueRow).setValue(record.cellMax);
+  sheet.getRange('AE' + pos.cellValueRow).setValue(record.cellDiff);
+
+  // 기본 정보 행 — 확인자(Z6)는 기존 '(서명)' 공란 유지
+  const locationText = [record.salesPoint, record.district].filter(Boolean).join(' / ') || '/';
+  const inspectorText = record.inspector ? (record.inspector + '  (서명)') : '(서명)';
+  sheet.getRange('A' + pos.infoValueRow).setNumberFormat('@').setValue(record.inspectDate);
+  sheet.getRange('G' + pos.infoValueRow).setNumberFormat('@').setValue(record.vin);
+  sheet.getRange('N' + pos.infoValueRow).setNumberFormat('@').setValue(locationText);
+  sheet.getRange('T' + pos.infoValueRow).setNumberFormat('@').setValue(inspectorText);
+
+  // 5개 점검항목 유/무 (AE10:AH14 — col 31=AE 유, col 33=AG 무)
+  const markMatrix = BATTERY_2027_CHECKLIST_ITEMS.map(function(item) {
+    const isAbnormal = record.answers && record.answers[item.id] === '유';
+    return isAbnormal
+      ? [BS_2027_CARE_MARK, '', '', '']
+      : ['', '', BS_2027_CARE_MARK, ''];
+  });
+  sheet.getRange(pos.itemStartRow, 31, BATTERY_2027_CHECKLIST_ITEMS.length, 4).setValues(markMatrix);
+
+  // 점검자 의견 (I15)
+  sheet.getRange('I' + pos.opinionRow).setNumberFormat('@').setValue(record.opinion || '');
+}
+
+/**
+ * 2027 배터리 선제점검 체크리스트 PDF 내보내기 (A4 가로, 단건 VIN 또는 다건 rowNos)
+ */
+function exportBattery2027ChecklistPdf(sessionToken, options) {
+  let tempSpreadsheetId = '';
+  try {
+    const auth = requireSession_(sessionToken);
+    if (!auth.success) return { success: false, message: auth.message };
+    if (!hasBs2027Permission_(auth.session.permissions)) {
+      return { success: false, message: '2027 체크리스트 다운로드 권한이 없습니다.' };
+    }
+
+    const req = options || {};
+    const ss = SpreadsheetApp.openById(BS_SPREADSHEET_ID);
+    const historySheet = ss.getSheetByName(BS_2027_BATTERY_HISTORY_SHEET_NAME);
+    if (!historySheet || historySheet.getLastRow() < 2) {
+      return { success: false, message: '저장된 배터리 선제점검 체크리스트 이력이 없습니다.' };
+    }
+
+    const templateSheet = ss.getSheetByName(BS_2027_BATTERY_TEMPLATE_SHEET_NAME);
+    if (!templateSheet) {
+      return { success: false, message: '양식 시트(' + BS_2027_BATTERY_TEMPLATE_SHEET_NAME + ')를 찾을 수 없습니다.' };
+    }
+
+    const allowedRegions = getAllowedBs2027RegionSheets_(auth.session.permissions);
+    const activeMap = buildActiveBattery2027CompletedMap_(ss, allowedRegions);
+    const lastCol = 13 + BATTERY_2027_CHECKLIST_ITEMS.length;
+    const allRows = historySheet.getRange(2, 1, historySheet.getLastRow() - 1, lastCol).getDisplayValues();
+    const targetRecords = [];
+
+    if (Array.isArray(req.rowNos) && req.rowNos.length > 0) {
+      const uniqueRowNos = [];
+      req.rowNos.forEach(function(n) {
+        const num = Number(n);
+        if (num >= 2 && uniqueRowNos.indexOf(num) === -1) uniqueRowNos.push(num);
+      });
+      if (uniqueRowNos.length === 0) {
+        return { success: false, message: '다운로드할 체크리스트를 선택해주세요.' };
+      }
+      if (uniqueRowNos.length > BS_2027_CARE_PDF_MAX_BATCH) {
+        return { success: false, message: '일괄 PDF 다운로드는 1회 최대 ' + BS_2027_CARE_PDF_MAX_BATCH + '건까지 가능합니다.' };
+      }
+
+      uniqueRowNos.forEach(function(rowNo) {
+        const idx = rowNo - 2;
+        if (idx < 0 || idx >= allRows.length) return;
+        const rec = mapBattery2027HistoryRow_(allRows[idx], rowNo);
+        if (!rec.vin || allowedRegions.indexOf(rec.region) === -1) return;
+        if (!activeMap[rec.region + '|' + rec.vin.toUpperCase()]) return;
+        targetRecords.push(rec);
+      });
+    } else if (req.vin) {
+      const targetVin = String(req.vin || '').trim().toUpperCase();
+      for (let i = allRows.length - 1; i >= 0; i--) {
+        const rec = mapBattery2027HistoryRow_(allRows[i], i + 2);
+        if (rec.vin.toUpperCase() === targetVin && allowedRegions.indexOf(rec.region) !== -1 && activeMap[rec.region + '|' + targetVin]) {
+          targetRecords.push(rec);
+          break;
+        }
+      }
+    } else {
+      return { success: false, message: '다운로드할 대상 정보가 없습니다.' };
+    }
+
+    if (targetRecords.length === 0) {
+      return { success: false, message: '다운로드 가능한 배터리 선제점검 체크리스트 이력을 찾을 수 없습니다.' };
+    }
+
+    const tempSs = SpreadsheetApp.create('배터리선제점검_PDF임시_' + new Date().getTime());
+    tempSpreadsheetId = tempSs.getId();
+    const defaultSheet = tempSs.getSheets()[0];
+
+    const baseSheet = templateSheet.copyTo(tempSs);
+    baseSheet.setName('PAGE_1');
+    tempSs.deleteSheet(defaultSheet);
+
+    const templateLayout = resolveBattery2027TemplateLayout_(baseSheet);
+    const maxRows = baseSheet.getMaxRows();
+    if (maxRows > templateLayout.lastRow) {
+      baseSheet.deleteRows(templateLayout.lastRow + 1, maxRows - templateLayout.lastRow);
+    }
+
+    targetRecords.forEach(function(rec, index) {
+      const pageSheet = index === 0 ? baseSheet : baseSheet.copyTo(tempSs);
+      if (index > 0) pageSheet.setName('PAGE_' + (index + 1));
+      fillBattery2027TemplateSheet_(pageSheet, rec, templateLayout);
+    });
+
+    SpreadsheetApp.flush();
+
+    const exportUrl = 'https://docs.google.com/spreadsheets/d/' + tempSpreadsheetId +
+      '/export?format=pdf' +
+      '&size=A4' +
+      '&portrait=false' +
+      '&fitw=true' +
+      '&scale=4' +
+      '&top_margin=0.25&bottom_margin=0.25&left_margin=0.25&right_margin=0.25' +
+      '&sheetnames=false&printtitle=false&pagenumbers=false&gridlines=false&fzr=false';
+
+    const response = UrlFetchApp.fetch(exportUrl, {
+      headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() },
+      muteHttpExceptions: true
+    });
+
+    if (response.getResponseCode() !== 200) {
+      return { success: false, message: 'PDF 변환에 실패했습니다. (' + response.getResponseCode() + ')' };
+    }
+
+    const today = Utilities.formatDate(new Date(), 'GMT+9', 'yyyy-MM-dd');
+    const fileName = targetRecords.length === 1
+      ? ('배터리선제점검_체크리스트_' + targetRecords[0].vin + '_' + (targetRecords[0].inspectDate || today) + '.pdf')
+      : ('배터리선제점검_체크리스트_' + targetRecords.length + '건_' + today + '.pdf');
+
+    return {
+      success: true,
+      fileName: fileName,
+      mimeType: 'application/pdf',
+      count: targetRecords.length,
+      base64: Utilities.base64Encode(response.getBlob().getBytes())
+    };
+  } catch (e) {
+    return { success: false, message: e.toString() };
+  } finally {
+    if (tempSpreadsheetId) {
+      try {
+        DriveApp.getFileById(tempSpreadsheetId).setTrashed(true);
+      } catch (ignore) {}
+    }
+  }
+}
+
+/**
+ * 2027 바코드 조회: BS_SPREADSHEET_ID의 [차대정보] 시트 A열(바코드) -> B열(차대번호)
+ */
+function lookupBarcode2027(sessionToken, barcode) {
+  try {
+    const auth = requireSession_(sessionToken);
+    if (!auth.success) return { found: false, error: auth.message };
+    if (!hasBs2027Permission_(auth.session.permissions)) {
+      return { found: false, error: '2027 바코드 조회 권한이 없습니다.' };
+    }
+
+    const ss = SpreadsheetApp.openById(BS_SPREADSHEET_ID);
+    const sheet = ss.getSheetByName(BS_2027_BARCODE_SHEET_NAME);
+    if (!sheet) return { found: false, error: BS_2027_BARCODE_SHEET_NAME + ' 시트를 찾을 수 없습니다.' };
+
+    const lastRow = sheet.getLastRow();
+    if (lastRow < 2) return { found: false };
+
+    const data = sheet.getRange(2, 1, lastRow - 1, 2).getDisplayValues();
+    const search = normalizeLooseText_(barcode);
+    if (!search) return { found: false };
+
+    for (let i = 0; i < data.length; i++) {
+      const barcodeValue = normalizeLooseText_(data[i][0]); // A: 바코드
+      if (barcodeValue && barcodeValue === search) {
+        return { found: true, vin: String(data[i][1] || '').trim() }; // B: 차대번호
+      }
+    }
+    return { found: false };
+  } catch (e) {
+    return { found: false, error: e.toString() };
+  }
+}
+
 /**
  * 메모 저장 (시트명 기반 - 전체 시트 검색)
  */
@@ -1038,6 +2828,7 @@ function markAsComplete(sessionToken, vin, memo, processTypes) {
           }
 
           clearBsPerformancePartCache_(allowedSheets[s]);
+          clearBsMenuStatusesCache_();
           
           return { success: true, message: '점검 완료 처리되었습니다.' };
         }

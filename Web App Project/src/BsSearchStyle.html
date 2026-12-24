@@ -14,6 +14,12 @@
     font-weight: 700;
   }
 
+  .view-title--compact {
+    font-size: 16px;
+    line-height: 1.3;
+    word-break: keep-all;
+  }
+
   .icon-btn {
     background: none;
     border: none;
@@ -523,6 +529,1041 @@
     font-size: 60px;
     margin-bottom: 16px;
     opacity: 0.3;
+  }
+
+  /* BS 및 리워크 중분류 선택 화면 */
+  .bs-menu-page {
+    min-height: 100vh;
+    background:
+      radial-gradient(circle at 90% 6%, rgba(0, 81, 162, 0.14), transparent 28%),
+      linear-gradient(180deg, #f6f9fd 0%, #edf3fa 100%);
+    color: #17243a;
+  }
+
+  .bs-menu-appbar {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 18px 18px 22px;
+    background: linear-gradient(135deg, #0051A2 0%, #003875 100%);
+    color: #fff;
+    box-shadow: 0 10px 28px rgba(0, 56, 117, 0.22);
+  }
+
+  .bs-menu-back-btn {
+    width: 40px;
+    height: 40px;
+    border: 0;
+    border-radius: 13px;
+    background: rgba(255, 255, 255, 0.16);
+    color: #fff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
+
+  .bs-menu-back-btn .material-icons {
+    font-size: 22px;
+  }
+
+  .bs-menu-title {
+    margin: 0;
+    font-size: 21px;
+    line-height: 1.2;
+    font-weight: 800;
+  }
+
+  .bs-menu-content {
+    padding: 20px 16px 32px;
+    max-width: 720px;
+    margin: 0 auto;
+  }
+
+  .bs-menu-intro {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    padding: 20px;
+    margin-bottom: 16px;
+    border: 1px solid rgba(92, 120, 159, 0.18);
+    border-radius: 22px;
+    background: rgba(255, 255, 255, 0.92);
+    box-shadow: 0 14px 32px rgba(29, 60, 100, 0.08);
+  }
+
+  .bs-menu-intro-icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 14px;
+    background: #e8f0fc;
+    color: #0051A2;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+  }
+
+  .bs-menu-intro-label {
+    margin: 0 0 4px;
+    color: #0051A2;
+    font-size: 11px;
+    font-weight: 800;
+  }
+
+  .bs-menu-intro h3 {
+    margin: 0;
+    font-size: 17px;
+    line-height: 1.35;
+  }
+
+  .bs-menu-intro p:last-child {
+    margin: 6px 0 0;
+    color: #6b7890;
+    font-size: 12px;
+    line-height: 1.45;
+  }
+
+  .bs-menu-list {
+    display: grid;
+    gap: 12px;
+  }
+
+  .bs-menu-card {
+    position: relative;
+    width: 100%;
+    min-height: 98px;
+    padding: 24px 16px 16px;
+    border: 1px solid rgba(98, 126, 165, 0.22);
+    border-radius: 19px;
+    background: #fff;
+    color: #17243a;
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    text-align: left;
+    box-sizing: border-box;
+    box-shadow: 0 10px 24px rgba(35, 65, 103, 0.08);
+    font-family: inherit;
+    cursor: pointer;
+    transition: transform 0.18s ease, box-shadow 0.18s ease;
+  }
+
+  .bs-menu-card:active {
+    transform: scale(0.985);
+    box-shadow: 0 5px 14px rgba(35, 65, 103, 0.10);
+  }
+
+  .bs-menu-card--bs2026 {
+    background:
+      linear-gradient(135deg, rgba(202, 226, 255, 0.90), rgba(246, 250, 255, 0.96) 68%),
+      #eef6ff;
+    border-color: rgba(0, 81, 162, 0.26);
+    border-left: 5px solid #0051A2;
+  }
+
+  .bs-menu-card--bs2026 .bs-menu-card-icon {
+    background: rgba(255, 255, 255, 0.8);
+    color: #0051A2;
+  }
+
+  .bs-menu-card--bs2027 {
+    background:
+      linear-gradient(135deg, rgba(209, 241, 229, 0.92), rgba(248, 252, 250, 0.97) 68%),
+      #eef9f4;
+    border-color: rgba(46, 125, 50, 0.25);
+    border-left: 5px solid #2E7D32;
+  }
+
+  .bs-menu-card--bs2027 .bs-menu-card-icon {
+    background: rgba(255, 255, 255, 0.8);
+    color: #2E7D32;
+  }
+
+  .bs-menu-card-icon {
+    width: 48px;
+    height: 48px;
+    border-radius: 16px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    font-size: 25px;
+  }
+
+  .bs-menu-card-copy {
+    min-width: 0;
+    flex: 1;
+    display: grid;
+    gap: 5px;
+  }
+
+  .bs-menu-card-copy strong {
+    font-size: 16px;
+    font-weight: 800;
+    line-height: 1.3;
+    padding-right: 54px;
+  }
+
+  .bs-menu-card-copy small {
+    color: #5f718c;
+    font-size: 12px;
+    line-height: 1.4;
+  }
+
+  .bs-menu-card-arrow {
+    flex: 0 0 auto;
+    font-size: 21px;
+    color: #3d5a80;
+  }
+
+  .bs-menu-status-badge {
+    position: absolute;
+    top: 10px;
+    right: 12px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 800;
+    line-height: 1.25;
+    letter-spacing: 0.02em;
+    color: #FFFFFF;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.14);
+  }
+
+  .bs-menu-status-badge--active {
+    background-color: #1565C0;
+    color: #FFFFFF;
+  }
+
+  .bs-menu-status-badge--closed {
+    background-color: #212121;
+    color: #FFFFFF;
+  }
+
+  .bs-menu-empty {
+    background: rgba(255, 255, 255, 0.9);
+    border: 1px solid rgba(92, 120, 159, 0.18);
+    border-radius: 19px;
+    padding: 40px 20px;
+    text-align: center;
+    color: #748197;
+  }
+
+  .bs-menu-empty .material-icons {
+    font-size: 44px;
+    margin-bottom: 10px;
+    opacity: 0.45;
+  }
+
+  .bs-menu-empty p {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  /* 2027 배터리 선제점검 · 코코 안심케어 배지 및 하단 완료 버튼 */
+  .badge-battery-target {
+    background: #FFF3E0;
+    color: #E65100;
+    border: 1px solid #FFCC80;
+  }
+
+  .badge-care-target {
+    background: #FFEBEE;
+    color: #D32F2F;
+    border: 1px solid #FFCDD2;
+  }
+
+  .badge-care-completed {
+    background: #E3F2FD;
+    color: #1565C0;
+  }
+
+  .badge-battery-result {
+    background: #2E7D32;
+    color: #FFFFFF;
+  }
+
+  .badge-care-grade {
+    background: #1565C0;
+    color: #FFEB3B;
+  }
+
+  .bs2027-action-group {
+    display: grid;
+    gap: 8px;
+    margin-top: 12px;
+  }
+
+  .complete-action-btn--battery {
+    background: #2E7D32;
+    color: #FFFFFF;
+  }
+
+  .complete-action-btn--care {
+    background: #0051A2;
+    color: #FFFFFF;
+  }
+
+  /* 2027 코코 안심케어 체크리스트 모달 */
+  .care-modal-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 2000;
+    background: rgba(15, 23, 42, 0.58);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 10px;
+    box-sizing: border-box;
+  }
+
+  .care-modal-dialog {
+    width: 100%;
+    max-width: 560px;
+    max-height: 92vh;
+    background: #f5f7fb;
+    border-radius: 18px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 20px 44px rgba(15, 23, 42, 0.28);
+  }
+
+  .care-modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px 16px;
+    background: linear-gradient(135deg, #0051A2 0%, #003875 100%);
+    color: #FFFFFF;
+    flex-shrink: 0;
+  }
+
+  .care-modal-title {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 800;
+  }
+
+  .care-modal-vin {
+    margin: 3px 0 0;
+    font-size: 12px;
+    opacity: 0.9;
+    font-weight: 600;
+  }
+
+  .care-modal-close-btn {
+    width: 34px;
+    height: 34px;
+    border: 0;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.18);
+    color: #FFFFFF;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .care-summary-bar {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    padding: 10px 14px;
+    background: #FFFFFF;
+    border-bottom: 1px solid #e2e8f0;
+    flex-shrink: 0;
+  }
+
+  .care-summary-stat {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    padding: 6px 4px;
+    border-radius: 10px;
+    background: #f8fafc;
+  }
+
+  .care-summary-stat span:first-child {
+    font-size: 11px;
+    color: #64748b;
+    font-weight: 700;
+  }
+
+  .care-summary-stat strong {
+    font-size: 14px;
+    color: #0f172a;
+    font-weight: 800;
+  }
+
+  .care-grade-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 32px;
+    padding: 2px 10px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 900;
+  }
+
+  .care-grade-pill--A {
+    background: #1565C0;
+    color: #FFEB3B;
+  }
+
+  .care-grade-pill--B {
+    background: #EF6C00;
+    color: #FFFFFF;
+  }
+
+  .care-grade-pill--C {
+    background: #C62828;
+    color: #FFFFFF;
+  }
+
+  .care-modal-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 12px 14px 18px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .care-guide-tip {
+    margin: 0 0 10px;
+    padding: 9px 12px;
+    border-radius: 10px;
+    background: #e8f1fd;
+    color: #1e3a5f;
+    font-size: 12px;
+    line-height: 1.45;
+  }
+
+  .care-checklist-container {
+    display: grid;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+
+  .care-cat-card {
+    background: #FFFFFF;
+    border: 1px solid #dde5f0;
+    border-radius: 14px;
+    overflow: hidden;
+  }
+
+  .care-cat-header {
+    width: 100%;
+    padding: 12px 14px;
+    border: 0;
+    background: #f8fafd;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    cursor: pointer;
+    font-family: inherit;
+    text-align: left;
+  }
+
+  .care-cat-header-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .care-cat-title {
+    font-size: 14px;
+    font-weight: 800;
+    color: #0f172a;
+  }
+
+  .care-cat-count {
+    font-size: 11px;
+    color: #64748b;
+    font-weight: 600;
+  }
+
+  .care-cat-abnormal-badge {
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #FFEBEE;
+    color: #C62828;
+    font-size: 11px;
+    font-weight: 800;
+  }
+
+  .care-cat-body {
+    border-top: 1px solid #eef2f7;
+  }
+
+  .care-cat-card.is-collapsed .care-cat-body {
+    display: none;
+  }
+
+  .care-cat-card.is-collapsed .care-cat-chevron {
+    transform: rotate(-90deg);
+  }
+
+  .care-cat-chevron {
+    font-size: 20px;
+    color: #64748b;
+    transition: transform 0.18s ease;
+  }
+
+  .care-item-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px;
+    border-bottom: 1px solid #f1f5f9;
+  }
+
+  .care-item-row:last-child {
+    border-bottom: 0;
+  }
+
+  .care-item-row--mandatory {
+    background: #FFFDE7;
+  }
+
+  .care-item-row--abnormal {
+    background: #FFF5F5;
+  }
+
+  .care-item-copy {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .care-item-meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-bottom: 3px;
+  }
+
+  .care-item-part {
+    font-size: 12px;
+    font-weight: 800;
+    color: #1e293b;
+  }
+
+  .care-item-grade-tag {
+    padding: 1px 6px;
+    border-radius: 6px;
+    font-size: 10px;
+    font-weight: 800;
+  }
+
+  .care-item-grade-tag--C {
+    background: #FFEBEE;
+    color: #C62828;
+  }
+
+  .care-item-grade-tag--B {
+    background: #FFF3E0;
+    color: #E65100;
+  }
+
+  .care-item-grade-tag--A {
+    background: #E3F2FD;
+    color: #1565C0;
+  }
+
+  .care-item-grade-tag--X {
+    background: #F1F5F9;
+    color: #64748B;
+  }
+
+  .care-item-mandatory-tag {
+    padding: 1px 6px;
+    border-radius: 6px;
+    background: #FBC02D;
+    color: #3E2723;
+    font-size: 10px;
+    font-weight: 800;
+  }
+
+  .care-item-label {
+    font-size: 13px;
+    font-weight: 600;
+    color: #0f172a;
+    line-height: 1.35;
+    word-break: keep-all;
+  }
+
+  .care-item-action {
+    margin-top: 2px;
+    font-size: 11px;
+    color: #64748b;
+    line-height: 1.35;
+    word-break: keep-all;
+  }
+
+  .care-toggle-group {
+    display: inline-flex;
+    border: 1px solid #cbd5e1;
+    border-radius: 9px;
+    overflow: hidden;
+    flex-shrink: 0;
+    background: #FFFFFF;
+  }
+
+  .care-toggle-btn {
+    min-width: 38px;
+    height: 34px;
+    border: 0;
+    background: transparent;
+    color: #64748b;
+    font-size: 13px;
+    font-weight: 800;
+    cursor: pointer;
+    font-family: inherit;
+  }
+
+  .care-toggle-btn + .care-toggle-btn {
+    border-left: 1px solid #cbd5e1;
+  }
+
+  .care-toggle-btn.is-selected-no {
+    background: #0051A2;
+    color: #FFFFFF;
+  }
+
+  .care-toggle-btn.is-selected-yes {
+    background: #D32F2F;
+    color: #FFFFFF;
+  }
+
+  .care-section-box {
+    background: #FFFFFF;
+    border: 1px solid #dde5f0;
+    border-radius: 14px;
+    padding: 13px 14px;
+    margin-bottom: 12px;
+  }
+
+  .care-section-heading {
+    margin: 0 0 10px;
+    font-size: 14px;
+    font-weight: 800;
+    color: #0f172a;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .care-section-heading .material-icons {
+    font-size: 18px;
+    color: #0051A2;
+  }
+
+  .care-required-tag {
+    padding: 2px 6px;
+    border-radius: 6px;
+    background: #FFEBEE;
+    color: #C62828;
+    font-size: 10px;
+    font-weight: 800;
+  }
+
+  .care-optional-tag {
+    padding: 2px 6px;
+    border-radius: 6px;
+    background: #F1F5F9;
+    color: #64748B;
+    font-size: 10px;
+    font-weight: 700;
+  }
+
+  .care-cell-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+
+  .care-cell-field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    font-size: 12px;
+    font-weight: 700;
+    color: #475569;
+  }
+
+  .care-cell-field input {
+    width: 100%;
+    height: 42px;
+    padding: 0 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 10px;
+    font-size: 15px;
+    font-weight: 700;
+    color: #0f172a;
+    box-sizing: border-box;
+    outline: none;
+  }
+
+  .care-cell-field input:focus {
+    border-color: #0051A2;
+    box-shadow: 0 0 0 3px rgba(0, 81, 162, 0.12);
+  }
+
+  .care-cell-diff-row {
+    margin-top: 10px;
+    padding: 9px 12px;
+    border-radius: 10px;
+    background: #f8fafc;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 13px;
+    color: #475569;
+  }
+
+  .care-cell-diff-row strong.is-danger {
+    color: #C62828;
+  }
+
+  .care-cell-auto-note {
+    margin: 7px 2px 0;
+    font-size: 11px;
+    font-weight: 700;
+    color: #C62828;
+    line-height: 1.4;
+  }
+
+  .care-opinion-textarea {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 10px;
+    font-size: 14px;
+    font-family: inherit;
+    box-sizing: border-box;
+    resize: vertical;
+    outline: none;
+  }
+
+  .care-opinion-textarea:focus {
+    border-color: #0051A2;
+  }
+
+  .care-modal-footer {
+    display: flex;
+    gap: 10px;
+    padding: 12px 14px;
+    background: #FFFFFF;
+    border-top: 1px solid #e2e8f0;
+    flex-shrink: 0;
+  }
+
+  /* 2027 체크리스트 단건/일괄 PDF 다운로드 UI */
+  .complete-action-btn--pdf {
+    background: #FFFFFF;
+    color: #0051A2;
+    border: 1.5px solid #0051A2;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+
+  .complete-action-btn--pdf .material-icons {
+    font-size: 18px;
+  }
+
+  .care-list-date-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .care-list-input {
+    flex: 1;
+    min-width: 0;
+    padding: 10px 8px;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    font-size: 13px;
+    background: #fff;
+    box-sizing: border-box;
+  }
+
+  .care-list-date-sep {
+    color: #64748b;
+    font-weight: 700;
+    font-size: 13px;
+  }
+
+  .care-list-grade-select {
+    width: 96px;
+    flex-shrink: 0;
+    padding: 10px 8px;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    font-size: 13px;
+    background: #fff;
+  }
+
+  .care-batch-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 12px;
+    margin-bottom: 12px;
+    background: #FFFFFF;
+    border: 1px solid #d8e3f2;
+    border-radius: 12px;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+  }
+
+  .care-batch-check-all {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 700;
+    color: #1e293b;
+    cursor: pointer;
+  }
+
+  .care-batch-check-all small {
+    font-weight: 500;
+    color: #64748b;
+  }
+
+  .care-batch-pdf-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 8px 12px;
+    border: 0;
+    border-radius: 9px;
+    background: #0051A2;
+    color: #FFFFFF;
+    font-size: 12px;
+    font-weight: 800;
+    cursor: pointer;
+    font-family: inherit;
+  }
+
+  .care-batch-pdf-btn:disabled {
+    background: #cbd5e1;
+    color: #64748b;
+    cursor: not-allowed;
+  }
+
+  .care-batch-pdf-btn .material-icons {
+    font-size: 16px;
+  }
+
+  .care-history-card {
+    background: #FFFFFF;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 12px 14px;
+    margin-bottom: 10px;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05);
+  }
+
+  .care-history-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+
+  .care-history-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    min-width: 0;
+  }
+
+  .care-history-check input {
+    width: 18px;
+    height: 18px;
+    accent-color: #0051A2;
+    flex-shrink: 0;
+  }
+
+  .care-history-vin {
+    font-size: 15px;
+    font-weight: 800;
+    color: #0051A2;
+  }
+
+  .care-history-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .care-single-pdf-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 5px 9px;
+    border: 1px solid #0051A2;
+    border-radius: 8px;
+    background: #f0f6ff;
+    color: #0051A2;
+    font-size: 12px;
+    font-weight: 800;
+    cursor: pointer;
+    font-family: inherit;
+  }
+
+  .care-single-pdf-btn .material-icons {
+    font-size: 15px;
+  }
+
+  .care-history-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    font-size: 12px;
+    color: #475569;
+    margin-bottom: 4px;
+  }
+
+  .care-history-sub {
+    font-size: 12px;
+    color: #64748b;
+    line-height: 1.4;
+    word-break: keep-all;
+  }
+
+  /* 2027 배터리 선제점검 체크리스트 모달 및 구분 전환 */
+  .care-modal-header--battery {
+    background: linear-gradient(135deg, #2E7D32 0%, #1B5E20 100%);
+  }
+
+  .confirm-btn--battery {
+    background: #2E7D32;
+    color: #FFFFFF;
+  }
+
+  .complete-action-btn--pdf-battery {
+    background: #FFFFFF;
+    color: #2E7D32;
+    border: 1.5px solid #2E7D32;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+
+  .complete-action-btn--pdf-battery .material-icons {
+    font-size: 18px;
+  }
+
+  .battery-result-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 2px 9px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 800;
+    white-space: nowrap;
+  }
+
+  .battery-result-pill--normal {
+    background: #E8F5E9;
+    color: #2E7D32;
+  }
+
+  .battery-result-pill--replace {
+    background: #FFF3E0;
+    color: #E65100;
+  }
+
+  .battery-replace-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+
+  .battery-replace-option {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    padding: 12px 10px;
+    border: 1.5px solid #cbd5e1;
+    border-radius: 11px;
+    background: #f8fafc;
+    font-size: 14px;
+    font-weight: 800;
+    color: #1e293b;
+    cursor: pointer;
+  }
+
+  .battery-replace-option input {
+    width: 18px;
+    height: 18px;
+    accent-color: #2E7D32;
+    margin: 0;
+  }
+
+  .battery-replace-hint {
+    margin: 8px 2px 0;
+    font-size: 11px;
+    color: #64748b;
+    line-height: 1.4;
+  }
+
+  .care-type-switcher {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    margin-bottom: 12px;
+    padding: 4px;
+    border-radius: 11px;
+    background: #f1f5f9;
+  }
+
+  .care-type-btn {
+    border: 0;
+    border-radius: 8px;
+    padding: 9px 8px;
+    background: transparent;
+    color: #64748b;
+    font-size: 13px;
+    font-weight: 800;
+    cursor: pointer;
+    font-family: inherit;
+    transition: background 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+  }
+
+  .care-type-btn.is-active {
+    background: #FFFFFF;
+    color: #0051A2;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+  }
+
+  .care-type-btn.is-active--battery {
+    background: #FFFFFF;
+    color: #2E7D32;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
   }
 
 </style>
